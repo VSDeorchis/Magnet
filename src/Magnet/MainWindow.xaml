@@ -365,7 +365,7 @@
                              VerticalContentAlignment="Center"
                              Text="{Binding DraftMessage, UpdateSourceTrigger=PropertyChanged}"
                              TextWrapping="Wrap"
-                             AcceptsReturn="False"
+                             AcceptsReturn="True"
                              BorderBrush="#CBD5E1"
                              BorderThickness="1"
                              FontSize="13"
