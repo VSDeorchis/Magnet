@@ -39,6 +39,18 @@ public static class PreferencesStore
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(PreferencesPath, JsonSerializer.Serialize(preferences, SerializerOptions));
+        var temporaryPath = PreferencesPath + ".tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(preferences, SerializerOptions));
+        try
+        {
+            File.Move(temporaryPath, PreferencesPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
     }
 }
