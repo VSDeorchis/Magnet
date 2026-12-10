@@ -35,6 +35,7 @@ public sealed class NetworkService : IDisposable
     private TcpListener? _listener;
     private X509Certificate2? _certificate;
     private RSA? _certificateKey;
+    private string? _persistedKeyName;
     private string _displayName;
     private bool _mriTechEnabled;
     private bool _started;
@@ -55,6 +56,7 @@ public sealed class NetworkService : IDisposable
     public event EventHandler<string>? PeerDeparted;
     public event EventHandler<ChatMessage>? ChatReceived;
     public event EventHandler<AckMessage>? AcknowledgmentReceived;
+    public event EventHandler<string>? Diagnostic;
 
     public async Task StartAsync()
     {
@@ -136,9 +138,29 @@ public sealed class NetworkService : IDisposable
             false));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
 
-        _certificate = request.CreateSelfSigned(
+        using var ephemeralCertificate = request.CreateSelfSigned(
             DateTimeOffset.UtcNow.AddDays(-1),
             DateTimeOffset.UtcNow.AddDays(7));
+
+        // Windows Schannel cannot use ephemeral CNG keys for a TLS server certificate.
+        // Re-import the generated certificate with a user-scoped persisted key and delete that key on exit.
+        var exportedCertificate = ephemeralCertificate.Export(X509ContentType.Pfx);
+        try
+        {
+            _certificate = new X509Certificate2(
+                exportedCertificate,
+                (string?)null,
+                X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.UserKeySet);
+
+            if (_certificate.GetRSAPrivateKey() is RSACng rsaCng)
+            {
+                _persistedKeyName = rsaCng.Key.UniqueName;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(exportedCertificate);
+        }
     }
 
     private void StartTcpListener()
@@ -202,8 +224,17 @@ public sealed class NetworkService : IDisposable
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Magnet network loop ended unexpectedly: {ex}");
+            if (!_shutdown.IsCancellationRequested)
+            {
+                ReportDiagnostic($"Network loop ended unexpectedly: {ex.Message}");
+            }
         }
+    }
+
+    private void ReportDiagnostic(string message)
+    {
+        Debug.WriteLine($"Magnet: {message}");
+        RaiseEvent(Diagnostic, message);
     }
 
     private async Task DiscoveryReceiveLoopAsync()
@@ -309,9 +340,9 @@ public sealed class NetworkService : IDisposable
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
         }
-        catch
+        catch (Exception ex)
         {
-            // Presence announcements continuously retry unavailable peers.
+            ReportDiagnostic($"Peer connection attempt failed: {ex.Message}");
         }
         finally
         {
@@ -416,6 +447,12 @@ public sealed class NetworkService : IDisposable
                 var payload = await ReadFrameAsync(connection.Stream, _shutdown.Token);
                 HandleNetworkFrame(payload);
             }
+        }
+        catch (EndOfStreamException)
+        {
+        }
+        catch (IOException)
+        {
         }
         finally
         {
@@ -752,6 +789,20 @@ public sealed class NetworkService : IDisposable
         _connections.Clear();
         _certificate?.Dispose();
         _certificateKey?.Dispose();
+
+        if (!string.IsNullOrWhiteSpace(_persistedKeyName))
+        {
+            try
+            {
+                using var persistedKey = CngKey.Open(_persistedKeyName);
+                persistedKey.Delete();
+            }
+            catch
+            {
+                // Best-effort cleanup; deleting the private key must never prevent shutdown.
+            }
+        }
+
         _shutdown.Dispose();
     }
 

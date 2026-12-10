@@ -41,6 +41,9 @@ alice.AcknowledgmentReceived += (_, acknowledgment) =>
     }
 };
 
+alice.Diagnostic += (_, message) => Console.Error.WriteLine($"alice: {message}");
+bob.Diagnostic += (_, message) => Console.Error.WriteLine($"bob: {message}");
+
 try
 {
     await alice.StartAsync();

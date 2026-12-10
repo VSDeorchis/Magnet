@@ -70,7 +70,7 @@ dotnet publish .\src\Magnet\Magnet.csproj `
 - TCP port **47475**: preferred peer messaging port; if already occupied, Magnet chooses another local port and advertises it in presence announcements
 - Peers connect directly to one another; there is no central message server
 - Chat frames are transmitted only after a TLS session is established
-- TLS certificates are ephemeral, self-signed, generated at startup, and never written to disk
+- TLS certificates are self-signed and regenerated at startup; Windows requires their private keys in the user key store while running, and Magnet deletes the generated key on clean exit
 - Presence announcements contain only the display name, ephemeral peer ID, port, and feature flag—not message content
 
 ## Privacy and HIPAA-aligned behavior
