@@ -151,6 +151,49 @@ try
         Console.WriteLine("PASS: forged sender identity rejected");
     }
 
+    var spoofedNameChat = new ChatMessage
+    {
+        SenderId = bob.PeerId,
+        SenderName = "Alice MRI",
+        RecipientId = alice.PeerId,
+        Body = "Name spoofing probe",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var spoofedNameSendResult = await bob.SendChatAsync(spoofedNameChat, [alice.PeerId]);
+    if (spoofedNameSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The display-name probe could not be sent.");
+    }
+
+    var normalizedNameChat = await aliceReceivedChat.Task.WaitAsync(timeout.Token);
+    if (normalizedNameChat.SenderName != "Bob Front Desk")
+    {
+        throw new InvalidOperationException("Alice accepted a spoofed chat display name.");
+    }
+
+    aliceReceivedAck = new TaskCompletionSource<AckMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var spoofedNameAcknowledgment = new AckMessage
+    {
+        MessageId = chat.Id,
+        AcknowledgedById = bob.PeerId,
+        AcknowledgedByName = "Alice MRI",
+        AcknowledgedAt = DateTimeOffset.Now
+    };
+
+    if (!await bob.SendAcknowledgmentAsync(spoofedNameAcknowledgment, alice.PeerId))
+    {
+        throw new InvalidOperationException("The acknowledgment display-name probe could not be sent.");
+    }
+
+    var normalizedNameAcknowledgment = await aliceReceivedAck.Task.WaitAsync(timeout.Token);
+    if (normalizedNameAcknowledgment.AcknowledgedByName != "Bob Front Desk")
+    {
+        throw new InvalidOperationException("Alice accepted a spoofed acknowledgment display name.");
+    }
+
+    Console.WriteLine("PASS: authenticated peer display names are enforced");
+
     using var originalIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
     using var replacementIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
     using var otherIdentity = DeviceIdentity.CreateEphemeralForTests("OtherTestDevice");

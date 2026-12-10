@@ -450,6 +450,7 @@ public sealed class NetworkService : IDisposable
 
             if (remoteHello is null ||
                 string.IsNullOrWhiteSpace(remoteHello.PeerId) ||
+                string.IsNullOrWhiteSpace(remoteHello.DisplayName) ||
                 string.IsNullOrWhiteSpace(remoteHello.DeviceName) ||
                 string.IsNullOrWhiteSpace(remoteHello.PeerIdSignature) ||
                 remoteHello.DeviceName.Length > 128 ||
@@ -493,7 +494,7 @@ public sealed class NetworkService : IDisposable
                 throw new AuthenticationException("The Magnet peer device certificate does not match its trusted identity.");
             }
 
-            var connection = new PeerConnection(remoteHello.PeerId, tcpClient, sslStream);
+            var connection = new PeerConnection(remoteHello.PeerId, remoteHello.DisplayName, tcpClient, sslStream);
             if (!TryRegisterConnection(connection))
             {
                 throw new InvalidDataException("A connection already exists for this Magnet peer.");
@@ -555,7 +556,7 @@ public sealed class NetworkService : IDisposable
                     break;
                 }
 
-                HandleNetworkFrame(payload, connection.PeerId);
+                HandleNetworkFrame(payload, connection);
             }
         }
         catch (EndOfStreamException)
@@ -575,7 +576,7 @@ public sealed class NetworkService : IDisposable
         }
     }
 
-    private void HandleNetworkFrame(byte[] payload, string connectionPeerId)
+    private void HandleNetworkFrame(byte[] payload, PeerConnection connection)
     {
         try
         {
@@ -590,16 +591,18 @@ public sealed class NetworkService : IDisposable
                 case "chat":
                     var chat = JsonSerializer.Deserialize<ChatMessage>(payload, JsonOptions);
                     if (chat is not null &&
-                        chat.SenderId == connectionPeerId &&
+                        chat.SenderId == connection.PeerId &&
                         (chat.RecipientId == "*" || chat.RecipientId == PeerId))
                     {
+                        chat.SenderName = connection.DisplayName;
                         RaiseEvent(ChatReceived, chat);
                     }
                     break;
                 case "ack":
                     var acknowledgment = JsonSerializer.Deserialize<AckMessage>(payload, JsonOptions);
-                    if (acknowledgment is not null && acknowledgment.AcknowledgedById == connectionPeerId)
+                    if (acknowledgment is not null && acknowledgment.AcknowledgedById == connection.PeerId)
                     {
+                        acknowledgment.AcknowledgedByName = connection.DisplayName;
                         RaiseEvent(AcknowledgmentReceived, acknowledgment);
                     }
                     break;
@@ -1041,15 +1044,17 @@ public sealed class NetworkService : IDisposable
         private int _rateWindowFrames;
         private bool _disposed;
 
-        public PeerConnection(string peerId, TcpClient client, SslStream stream)
+        public PeerConnection(string peerId, string displayName, TcpClient client, SslStream stream)
         {
             PeerId = peerId;
+            DisplayName = displayName;
             Client = client;
             Stream = stream;
             RemoteAddress = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
         }
 
         public string PeerId { get; }
+        public string DisplayName { get; }
         public TcpClient Client { get; }
         public SslStream Stream { get; }
         public IPAddress? RemoteAddress { get; }
