@@ -137,12 +137,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (message.EtaEndsAt is not null)
         {
-            foreach (var etaMessage in ChatMessages()
-                         .Where(existing => existing.EtaEndsAt is not null)
-                         .ToList())
-            {
-                etaMessage.MarkEtaSuperseded();
-            }
+            SupersedePriorEtas(message, Messages.Count);
         }
 
         EnsureDateDivider(DateTime.Today);
@@ -154,6 +149,31 @@ public sealed class MainViewModel : ObservableObject
     private IEnumerable<ChatMessageModel> ChatMessages()
     {
         return Messages.OfType<ChatMessageModel>();
+    }
+
+    private void SupersedePriorEtas(ChatMessageModel replacement, int endIndex)
+    {
+        var lastIndex = Math.Min(endIndex, Messages.Count);
+        for (var index = 0; index < lastIndex; index++)
+        {
+            if (Messages[index] is ChatMessageModel existing &&
+                existing.EtaEndsAt is not null &&
+                ShouldSupersedeEta(replacement, existing))
+            {
+                existing.MarkEtaSuperseded();
+            }
+        }
+    }
+
+    private static bool ShouldSupersedeEta(ChatMessageModel newer, ChatMessageModel existing)
+    {
+        if (!newer.IsMine || !existing.IsMine)
+        {
+            return true;
+        }
+
+        return newer.RecipientId == "*" ||
+               string.Equals(newer.RecipientId, existing.RecipientId, StringComparison.Ordinal);
     }
 
     private void EnsureDateDivider(DateTime date)

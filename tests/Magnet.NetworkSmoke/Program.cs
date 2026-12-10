@@ -419,30 +419,24 @@ try
         DeviceIdentity.CreateEphemeralForTests("ViewModelTestDevice"),
         DeviceTrustStore.CreateEphemeralForTests());
     var viewModel = new MainViewModel(viewModelNetwork, new UserPreferences());
-    var firstEta = ChatMessageModel.FromNetwork(
-        new ChatMessage
-        {
-            SenderId = "sender-one",
-            SenderName = "Alice MRI",
-            RecipientId = "*",
-            Body = "First ETA",
-            Kind = "scanEta",
-            EtaMinutes = 5,
-            SentAt = DateTimeOffset.Now
-        },
-        isMine: true);
-    var secondEta = ChatMessageModel.FromNetwork(
-        new ChatMessage
-        {
-            SenderId = "sender-one",
-            SenderName = "Alice MRI",
-            RecipientId = "*",
-            Body = "Second ETA",
-            Kind = "scanEta",
-            EtaMinutes = 7,
-            SentAt = DateTimeOffset.Now
-        },
-        isMine: true);
+    ChatMessageModel CreateEta(string recipientId)
+    {
+        return ChatMessageModel.FromNetwork(
+            new ChatMessage
+            {
+                SenderId = "sender-one",
+                SenderName = "Alice MRI",
+                RecipientId = recipientId,
+                Body = "Scan ETA",
+                Kind = "scanEta",
+                EtaMinutes = 5,
+                SentAt = DateTimeOffset.Now
+            },
+            isMine: true);
+    }
+
+    var firstEta = CreateEta("*");
+    var secondEta = CreateEta("*");
 
     viewModel.AddMessage(firstEta);
     viewModel.AddMessage(secondEta);
@@ -456,6 +450,37 @@ try
         secondEta.EtaCountdownText == "")
     {
         throw new InvalidOperationException("Date dividers or scan ETA supersession behaved incorrectly.");
+    }
+
+    var directToA = CreateEta("peer-a");
+    viewModel.AddMessage(directToA);
+    if (secondEta.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A direct ETA must not supersede a broader broadcast countdown.");
+    }
+
+    var directToB = CreateEta("peer-b");
+    viewModel.AddMessage(directToB);
+    if (directToA.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A direct ETA must not supersede a different recipient's countdown.");
+    }
+
+    var replacementForA = CreateEta("peer-a");
+    viewModel.AddMessage(replacementForA);
+    if (!directToA.IsEtaSuperseded || directToB.IsEtaSuperseded || secondEta.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A same-recipient direct ETA did not supersede only its matching countdown.");
+    }
+
+    var replacementBroadcast = CreateEta("*");
+    viewModel.AddMessage(replacementBroadcast);
+    if (!secondEta.IsEtaSuperseded ||
+        !directToB.IsEtaSuperseded ||
+        !replacementForA.IsEtaSuperseded ||
+        replacementBroadcast.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A broadcast ETA did not supersede all prior outbound countdowns.");
     }
 
     Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
