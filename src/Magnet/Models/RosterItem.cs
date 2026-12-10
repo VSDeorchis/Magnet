@@ -9,7 +9,7 @@ public sealed class RosterItem : ObservableObject
     private string _displayName;
 
     public required string PeerId { get; init; }
-    public string DeviceName { get; init; } = "";
+    public string DeviceFingerprint { get; init; } = "";
     public bool IsEveryone { get; init; }
 
     public string DisplayName

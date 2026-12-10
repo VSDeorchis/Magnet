@@ -632,8 +632,8 @@ public sealed class NetworkService : IDisposable
             announcement.Protocol != "Magnet/3" ||
             string.IsNullOrWhiteSpace(announcement.PeerId) ||
             string.IsNullOrWhiteSpace(announcement.DisplayName) ||
-            string.IsNullOrWhiteSpace(announcement.DeviceName) ||
-            announcement.DeviceName.Length > 128 ||
+            string.IsNullOrWhiteSpace(announcement.DeviceFingerprint) ||
+            announcement.DeviceFingerprint.Length != 64 ||
             announcement.PeerId == PeerId ||
             announcement.TcpPort <= 0 ||
             announcement.TcpPort > IPEndPoint.MaxPort)
@@ -646,7 +646,7 @@ public sealed class NetworkService : IDisposable
         {
             PeerId = announcement.PeerId,
             DisplayName = announcement.DisplayName,
-            DeviceName = announcement.DeviceName,
+            DeviceFingerprint = announcement.DeviceFingerprint,
             TcpPort = announcement.TcpPort,
             EndPoint = endpoint,
             MriTechEnabled = announcement.MriTechEnabled
@@ -725,7 +725,7 @@ public sealed class NetworkService : IDisposable
                 {
                     PeerId = state.Info.PeerId,
                     DisplayName = displayName,
-                    DeviceName = state.Info.DeviceName,
+                    DeviceFingerprint = state.Info.DeviceFingerprint,
                     TcpPort = state.Info.TcpPort,
                     EndPoint = state.Info.EndPoint,
                     MriTechEnabled = state.Info.MriTechEnabled
@@ -766,7 +766,7 @@ public sealed class NetworkService : IDisposable
         {
             PeerId = PeerId,
             DisplayName = _displayName,
-            DeviceName = _deviceIdentity.DeviceName,
+            DeviceFingerprint = _deviceIdentity.PublicKeyFingerprint,
             TcpPort = ListenPort,
             MriTechEnabled = _mriTechEnabled,
             TimestampUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()

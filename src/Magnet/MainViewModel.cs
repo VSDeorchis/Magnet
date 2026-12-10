@@ -403,7 +403,7 @@ public sealed class MainViewModel : ObservableObject
             var item = new RosterItem(peer.DisplayName)
             {
                 PeerId = peer.PeerId,
-                DeviceName = peer.DeviceName,
+                DeviceFingerprint = peer.DeviceFingerprint,
                 IsOnline = true
             };
 
@@ -420,8 +420,8 @@ public sealed class MainViewModel : ObservableObject
             Roster.Insert(insertIndex, item);
             if (!_selectedRecipient.IsEveryone &&
                 _selectedRecipient.PeerId != item.PeerId &&
-                !string.IsNullOrWhiteSpace(item.DeviceName) &&
-                string.Equals(_selectedRecipient.DeviceName, item.DeviceName, StringComparison.OrdinalIgnoreCase))
+                !string.IsNullOrWhiteSpace(item.DeviceFingerprint) &&
+                string.Equals(_selectedRecipient.DeviceFingerprint, item.DeviceFingerprint, StringComparison.OrdinalIgnoreCase))
             {
                 SelectRecipient(item);
             }
