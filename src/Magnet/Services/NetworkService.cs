@@ -601,6 +601,13 @@ public sealed class NetworkService : IDisposable
         }
         catch
         {
+            if (_connections.TryGetValue(peerId, out var current) &&
+                ReferenceEquals(current, connection) &&
+                _connections.TryRemove(peerId, out var failedConnection))
+            {
+                failedConnection.Dispose();
+            }
+
             return false;
         }
     }
