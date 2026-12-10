@@ -156,13 +156,13 @@ try
     if (!trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
         !trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
         trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
-        trustStore.TrustOrValidate("OtherTestDevice", originalIdentity.PublicKeyFingerprint) ||
-        !trustStore.TrustOrValidate("OtherTestDevice", otherIdentity.PublicKeyFingerprint))
+        !trustStore.TrustOrValidate("OtherTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("OtherTestDevice", otherIdentity.PublicKeyFingerprint))
     {
         throw new InvalidOperationException("Device trust-on-first-use validation behaved incorrectly.");
     }
 
-    Console.WriteLine("PASS: device trust pins first-seen keys");
+    Console.WriteLine("PASS: device trust pins keys across device renames");
 
     using var concurrentIdentityA = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceA");
     using var concurrentIdentityB = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceB");

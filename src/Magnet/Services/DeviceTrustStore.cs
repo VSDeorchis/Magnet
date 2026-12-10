@@ -69,10 +69,26 @@ public sealed class DeviceTrustStore
                 return string.Equals(existingFingerprint, publicKeyFingerprint, StringComparison.OrdinalIgnoreCase);
             }
 
-            if (_trustedDevices.Values.Any(fingerprint =>
-                    string.Equals(fingerprint, publicKeyFingerprint, StringComparison.OrdinalIgnoreCase)))
+            string? matchingDeviceName = null;
+            foreach (var pair in _trustedDevices)
             {
-                return false;
+                if (string.Equals(pair.Value, publicKeyFingerprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchingDeviceName = pair.Key;
+                    break;
+                }
+            }
+
+            if (matchingDeviceName is not null)
+            {
+                _trustedDevices.Remove(matchingDeviceName);
+                _trustedDevices[deviceName] = publicKeyFingerprint.ToUpperInvariant();
+                if (persistenceLock is not null)
+                {
+                    SavePersistedDevices();
+                }
+
+                return true;
             }
 
             _trustedDevices[deviceName] = publicKeyFingerprint.ToUpperInvariant();
