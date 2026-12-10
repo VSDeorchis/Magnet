@@ -26,6 +26,7 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan ConnectRetryInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan UnknownConnectionGrace = TimeSpan.FromSeconds(10);
     private const int MaxPeerConnections = 32;
+    private const int MaxDiscoveredPeers = 64;
 
     private readonly SynchronizationContext? _uiContext;
     private readonly ConcurrentDictionary<string, PeerState> _peers = new();
@@ -581,6 +582,11 @@ public sealed class NetworkService : IDisposable
             EndPoint = endpoint,
             MriTechEnabled = announcement.MriTechEnabled
         };
+
+        if (!_peers.ContainsKey(announcement.PeerId) && _peers.Count >= MaxDiscoveredPeers)
+        {
+            return;
+        }
 
         var isNew = false;
         var changed = false;

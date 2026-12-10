@@ -7,6 +7,8 @@ namespace Magnet;
 
 public sealed class MainViewModel : ObservableObject
 {
+    private const int MaxTrackedPeers = 64;
+
     private readonly NetworkService _network;
     private UserPreferences _preferences;
     private string _draftMessage = "";
@@ -322,6 +324,11 @@ public sealed class MainViewModel : ObservableObject
         var existing = Roster.FirstOrDefault(item => item.PeerId == peer.PeerId);
         if (existing is null)
         {
+            if (Roster.Count(item => !item.IsEveryone) >= MaxTrackedPeers)
+            {
+                return;
+            }
+
             var item = new RosterItem(peer.DisplayName)
             {
                 PeerId = peer.PeerId,
