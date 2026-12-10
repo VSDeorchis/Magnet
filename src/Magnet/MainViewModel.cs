@@ -8,6 +8,7 @@ namespace Magnet;
 public sealed class MainViewModel : ObservableObject
 {
     private const int MaxTrackedPeers = 64;
+    private const int MaxRetainedMessages = 300;
 
     private readonly NetworkService _network;
     private UserPreferences _preferences;
@@ -120,6 +121,15 @@ public sealed class MainViewModel : ObservableObject
         await _network.StartAsync();
     }
 
+    public void AddMessage(ChatMessageModel message)
+    {
+        Messages.Add(message);
+        while (Messages.Count > MaxRetainedMessages)
+        {
+            Messages.RemoveAt(0);
+        }
+    }
+
     public bool ApplyPreferences(UserPreferences preferences)
     {
         if (string.IsNullOrWhiteSpace(preferences.DisplayName))
@@ -209,7 +219,7 @@ public sealed class MainViewModel : ObservableObject
         if (targetPeerIds.Count == 0)
         {
             model.DeliveryStatus = "Not sent — no other users detected online";
-            Messages.Add(model);
+            AddMessage(model);
             ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
             return false;
         }
@@ -219,7 +229,7 @@ public sealed class MainViewModel : ObservableObject
             model.AcknowledgmentStatus = $"Waiting for acknowledgment (0/{targetPeerIds.Count})";
         }
 
-        Messages.Add(model);
+        AddMessage(model);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
         var result = await _network.SendChatAsync(message, targetPeerIds);
@@ -260,7 +270,7 @@ public sealed class MainViewModel : ObservableObject
     private void ReceiveChat(ChatMessage message)
     {
         var model = ChatMessageModel.FromNetwork(message, isMine: false);
-        Messages.Add(model);
+        AddMessage(model);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
         if (message.IsQuickAction)

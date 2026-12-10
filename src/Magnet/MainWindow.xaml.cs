@@ -38,7 +38,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                _viewModel.Messages.Add(ChatMessageModel.System($"Magnet networking could not start: {ex.Message}"));
+                _viewModel.AddMessage(ChatMessageModel.System($"Magnet networking could not start: {ex.Message}"));
             }
         };
 
