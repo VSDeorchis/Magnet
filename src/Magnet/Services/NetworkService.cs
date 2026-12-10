@@ -28,6 +28,7 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan LocalNetworkRefreshInterval = TimeSpan.FromSeconds(30);
     private const int MaxPeerConnections = 32;
+    private const int MaxPeerConnectionsPerAddress = 8;
     private const int MaxDiscoveredPeers = 64;
     private const int MaxDiscoveredPeersPerAddress = 8;
     private const int MaxHandshakesPerAddress = 4;
@@ -522,7 +523,11 @@ public sealed class NetworkService : IDisposable
     {
         lock (_connectionRegistrationLock)
         {
-            if (_connections.Count >= MaxPeerConnections)
+            if (_connections.Count >= MaxPeerConnections ||
+                (connection.RemoteAddress is not null &&
+                 _connections.Values.Count(existingConnection =>
+                     existingConnection.IsConnected &&
+                     Equals(existingConnection.RemoteAddress, connection.RemoteAddress)) >= MaxPeerConnectionsPerAddress))
             {
                 return false;
             }
@@ -1041,11 +1046,13 @@ public sealed class NetworkService : IDisposable
             PeerId = peerId;
             Client = client;
             Stream = stream;
+            RemoteAddress = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
         }
 
         public string PeerId { get; }
         public TcpClient Client { get; }
         public SslStream Stream { get; }
+        public IPAddress? RemoteAddress { get; }
         public DateTime EstablishedUtc { get; } = DateTime.UtcNow;
         public bool IsConnected => !_disposed && Client.Connected;
 
