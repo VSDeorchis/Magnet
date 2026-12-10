@@ -471,6 +471,21 @@ public sealed class NetworkService : IDisposable
             }
 
             var remoteDeviceFingerprint = DeviceIdentity.GetPublicKeyFingerprint(remoteCertificate);
+            if (_peers.TryGetValue(remoteHello.PeerId, out var discoveredPeer))
+            {
+                string expectedDeviceFingerprint;
+                lock (discoveredPeer.Sync)
+                {
+                    expectedDeviceFingerprint = discoveredPeer.Info.DeviceFingerprint;
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedDeviceFingerprint) &&
+                    !string.Equals(expectedDeviceFingerprint, remoteDeviceFingerprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new AuthenticationException("The Magnet peer certificate does not match its discovery identity.");
+                }
+            }
+
             if (!_deviceTrustStore.TrustOrValidate(remoteHello.DeviceName, remoteDeviceFingerprint))
             {
                 throw new AuthenticationException("The Magnet peer device certificate does not match its trusted identity.");
