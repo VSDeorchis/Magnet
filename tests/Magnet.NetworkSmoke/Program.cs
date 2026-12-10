@@ -195,7 +195,19 @@ try
     Console.WriteLine("PASS: authenticated peer display names are enforced");
 
     aliceReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var aliceSawBobRename = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    alice.PeerChanged += (_, peer) =>
+    {
+        if (peer.PeerId == bob.PeerId)
+        {
+            aliceSawBobRename.TrySetResult(peer.DisplayName);
+        }
+    };
     await bob.UpdateIdentityAsync("Bob Updated", mriTechEnabled: false);
+    if (await aliceSawBobRename.Task.WaitAsync(timeout.Token) != "Bob Updated")
+    {
+        throw new InvalidOperationException("Alice's roster was not notified of Bob's updated display name.");
+    }
     var renamedPeerChat = new ChatMessage
     {
         SenderId = bob.PeerId,

@@ -772,6 +772,7 @@ public sealed class NetworkService : IDisposable
             return;
         }
 
+        PeerInfo? changedPeer = null;
         lock (state.Sync)
         {
             state.LastSeenUtc = DateTime.UtcNow;
@@ -786,7 +787,13 @@ public sealed class NetworkService : IDisposable
                     EndPoint = state.Info.EndPoint,
                     MriTechEnabled = state.Info.MriTechEnabled
                 };
+                changedPeer = state.Info;
             }
+        }
+
+        if (changedPeer is not null)
+        {
+            RaiseEvent(PeerChanged, changedPeer);
         }
     }
 
