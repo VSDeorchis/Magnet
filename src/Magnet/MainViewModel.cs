@@ -233,9 +233,7 @@ public sealed class MainViewModel : ObservableObject
         if (requiresAcknowledgment)
         {
             model.ExpectedAcknowledgments = result.Sent;
-            model.AcknowledgmentStatus = result.Sent == 0
-                ? ""
-                : $"Waiting for acknowledgment (0/{result.Sent})";
+            UpdateAcknowledgmentStatus(model);
         }
 
         return result.Sent > 0;
@@ -312,11 +310,24 @@ public sealed class MainViewModel : ObservableObject
         }
 
         model.AcknowledgedBy.Add(acknowledgment.AcknowledgedByName);
-        var expected = Math.Max(model.ExpectedAcknowledgments, 1);
+        UpdateAcknowledgmentStatus(model);
+    }
+
+    private static void UpdateAcknowledgmentStatus(ChatMessageModel model)
+    {
+        if (model.ExpectedAcknowledgments == 0)
+        {
+            model.AcknowledgmentStatus = "";
+            return;
+        }
+
+        var acknowledged = model.AcknowledgedBy.Count;
         var names = string.Join(", ", model.AcknowledgedBy);
-        model.AcknowledgmentStatus = model.AcknowledgedBy.Count >= expected
+        model.AcknowledgmentStatus = acknowledged >= model.ExpectedAcknowledgments
             ? $"Acknowledged by all: {names}"
-            : $"Acknowledged {model.AcknowledgedBy.Count}/{expected}: {names}";
+            : acknowledged == 0
+                ? $"Waiting for acknowledgment (0/{model.ExpectedAcknowledgments})"
+                : $"Acknowledged {acknowledged}/{model.ExpectedAcknowledgments}: {names}";
     }
 
     private void UpsertPeer(PeerInfo peer)
