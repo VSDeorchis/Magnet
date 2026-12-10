@@ -264,6 +264,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (requiresAcknowledgment)
         {
+            model.ExpectedAcknowledgmentIds.UnionWith(targetPeerIds);
             model.AcknowledgmentStatus = $"Waiting for acknowledgment (0/{targetPeerIds.Count})";
         }
 
@@ -281,6 +282,7 @@ public sealed class MainViewModel : ObservableObject
         if (requiresAcknowledgment)
         {
             model.ExpectedAcknowledgments = result.Sent;
+            model.ExpectedAcknowledgmentIds.RemoveWhere(peerId => !result.DeliveredPeerIds.Contains(peerId));
             UpdateAcknowledgmentStatus(model);
         }
 
@@ -352,7 +354,10 @@ public sealed class MainViewModel : ObservableObject
     private void ReceiveAcknowledgment(AckMessage acknowledgment)
     {
         var model = Messages.FirstOrDefault(message => message.Id == acknowledgment.MessageId);
-        if (model is null || !model.IsMine || !model.AcknowledgedByIds.Add(acknowledgment.AcknowledgedById))
+        if (model is null ||
+            !model.IsMine ||
+            !model.ExpectedAcknowledgmentIds.Contains(acknowledgment.AcknowledgedById) ||
+            !model.AcknowledgedByIds.Add(acknowledgment.AcknowledgedById))
         {
             return;
         }

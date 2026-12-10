@@ -19,6 +19,7 @@ public sealed class ChatMessageModel : ObservableObject
     public bool RequiresAcknowledgment { get; init; }
     public bool IsSystemMessage { get; init; }
     public int ExpectedAcknowledgments { get; set; }
+    public HashSet<string> ExpectedAcknowledgmentIds { get; } = [];
     public List<string> AcknowledgedBy { get; } = [];
     public HashSet<string> AcknowledgedByIds { get; } = [];
 

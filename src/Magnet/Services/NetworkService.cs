@@ -119,12 +119,14 @@ public sealed class NetworkService : IDisposable
     {
         var sent = 0;
         var failed = 0;
+        var deliveredPeerIds = new List<string>();
 
         foreach (var peerId in targetPeerIds.Distinct())
         {
             if (await SendToPeerAsync(peerId, message))
             {
                 sent++;
+                deliveredPeerIds.Add(peerId);
             }
             else
             {
@@ -132,7 +134,7 @@ public sealed class NetworkService : IDisposable
             }
         }
 
-        return new SendResult(sent, failed);
+        return new SendResult(sent, failed, deliveredPeerIds);
     }
 
     public Task<bool> SendAcknowledgmentAsync(AckMessage acknowledgment, string recipientPeerId)
@@ -1050,4 +1052,4 @@ public sealed class NetworkService : IDisposable
     }
 }
 
-public readonly record struct SendResult(int Sent, int Failed);
+public readonly record struct SendResult(int Sent, int Failed, IReadOnlyList<string> DeliveredPeerIds);
