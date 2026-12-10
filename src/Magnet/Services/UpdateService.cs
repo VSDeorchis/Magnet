@@ -129,8 +129,7 @@ public sealed class UpdateService : IDisposable
         }
 
         var targetPath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(targetPath) ||
-            !string.Equals(Path.GetFileName(targetPath), "Magnet.exe", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(targetPath) || !IsMagnetProcessExecutable(targetPath))
         {
             return false;
         }
@@ -342,6 +341,21 @@ public sealed class UpdateService : IDisposable
             !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The Magnet release contains an invalid download URL.");
+        }
+    }
+
+    private static bool IsMagnetProcessExecutable(string targetPath)
+    {
+        try
+        {
+            return string.Equals(
+                FileVersionInfo.GetVersionInfo(targetPath).ProductName,
+                "Magnet",
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
