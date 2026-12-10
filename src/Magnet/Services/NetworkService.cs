@@ -25,6 +25,7 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan ConnectRetryInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan UnknownConnectionGrace = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
     private const int MaxPeerConnections = 32;
     private const int MaxDiscoveredPeers = 64;
 
@@ -540,8 +541,10 @@ public sealed class NetworkService : IDisposable
 
         try
         {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+            timeout.CancelAfter(SendTimeout);
             var payload = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
-            await connection.SendAsync(payload, _shutdown.Token);
+            await connection.SendAsync(payload, timeout.Token);
             return true;
         }
         catch
