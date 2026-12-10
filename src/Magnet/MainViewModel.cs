@@ -8,7 +8,7 @@ namespace Magnet;
 public sealed class MainViewModel : ObservableObject
 {
     private const int MaxTrackedPeers = 64;
-    private const int MaxRetainedMessages = 300;
+    private const int MaxRetainedMessagesPerAcknowledgmentState = 300;
 
     private readonly NetworkService _network;
     private UserPreferences _preferences;
@@ -124,16 +124,28 @@ public sealed class MainViewModel : ObservableObject
     public void AddMessage(ChatMessageModel message)
     {
         Messages.Add(message);
-        while (Messages.Count > MaxRetainedMessages)
+        TrimMessages(requiresAcknowledgment: true);
+        TrimMessages(requiresAcknowledgment: false);
+    }
+
+    private void TrimMessages(bool requiresAcknowledgment)
+    {
+        while (Messages.Count(message => HasPendingAcknowledgment(message) == requiresAcknowledgment) >
+               MaxRetainedMessagesPerAcknowledgmentState)
         {
-            var removalIndex = 0;
+            var removalIndex = -1;
             for (var index = 0; index < Messages.Count; index++)
             {
-                if (!HasPendingAcknowledgment(Messages[index]))
+                if (HasPendingAcknowledgment(Messages[index]) == requiresAcknowledgment)
                 {
                     removalIndex = index;
                     break;
                 }
+            }
+
+            if (removalIndex < 0)
+            {
+                return;
             }
 
             Messages.RemoveAt(removalIndex);
