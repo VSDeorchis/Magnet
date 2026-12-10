@@ -32,6 +32,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            FitWindowToWorkArea();
             try
             {
                 await _viewModel.StartAsync();
@@ -43,6 +44,23 @@ public partial class MainWindow : Window
         };
 
         Closed += (_, _) => _network.Dispose();
+    }
+
+    private void FitWindowToWorkArea()
+    {
+        var workArea = SystemParameters.WorkArea;
+        if (Width > workArea.Width)
+        {
+            Width = Math.Max(MinWidth, workArea.Width);
+        }
+
+        if (Height > workArea.Height)
+        {
+            Height = Math.Max(MinHeight, workArea.Height);
+        }
+
+        Left = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+        Top = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
