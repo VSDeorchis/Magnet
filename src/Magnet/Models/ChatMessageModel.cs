@@ -20,6 +20,7 @@ public sealed class ChatMessageModel : ObservableObject
     public bool IsSystemMessage { get; init; }
     public int ExpectedAcknowledgments { get; set; }
     public List<string> AcknowledgedBy { get; } = [];
+    public HashSet<string> AcknowledgedByIds { get; } = [];
 
     public string TimestampText => SentAt.ToString("MMM d, yyyy  h:mm tt");
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
