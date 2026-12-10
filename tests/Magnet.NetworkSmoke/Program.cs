@@ -157,6 +157,7 @@ try
         !trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
         trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
         !trustStore.TrustOrValidate("OtherTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
         trustStore.TrustOrValidate("OtherTestDevice", otherIdentity.PublicKeyFingerprint))
     {
         throw new InvalidOperationException("Device trust-on-first-use validation behaved incorrectly.");

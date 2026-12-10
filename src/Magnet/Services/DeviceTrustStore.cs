@@ -81,7 +81,6 @@ public sealed class DeviceTrustStore
 
             if (matchingDeviceName is not null)
             {
-                _trustedDevices.Remove(matchingDeviceName);
                 _trustedDevices[deviceName] = publicKeyFingerprint.ToUpperInvariant();
                 if (persistenceLock is not null)
                 {
