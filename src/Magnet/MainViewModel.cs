@@ -85,6 +85,8 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _hasNoOnlineUsers, value);
     }
 
+    public bool HasNoDetectedUsers => Roster.All(item => item.IsEveryone);
+
     public bool HasMessages
     {
         get => _hasMessages;
@@ -460,6 +462,7 @@ public sealed class MainViewModel : ObservableObject
     {
         OnlineUserCount = Roster.Count(item => !item.IsEveryone && item.IsOnline);
         HasNoOnlineUsers = OnlineUserCount == 0;
+        OnPropertyChanged(nameof(HasNoDetectedUsers));
     }
 
     private void InsertEmoji(string? emoji)

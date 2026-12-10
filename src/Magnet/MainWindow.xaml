@@ -127,7 +127,7 @@
                             </ScrollViewer>
 
                             <Border Background="#F8FAFC" CornerRadius="8" Padding="10,8"
-                                    Visibility="{Binding HasNoOnlineUsers, Converter={StaticResource BoolToVisibility}}">
+                                    Visibility="{Binding HasNoDetectedUsers, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="No other users detected online" FontSize="12" Foreground="#64748B"/>
                             </Border>
                         </Grid>
