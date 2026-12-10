@@ -4,7 +4,12 @@ namespace Magnet.Services;
 
 public static class ApplicationInfo
 {
+    public const string AcronymExpansion = "MRI Appointment Gateway & Network Exchange Tool";
+    public const string DeveloperAttribution = "Vincent S. DeOrchis, M.D. M.S. FAAN";
+
     private static readonly Assembly AppAssembly = Assembly.GetExecutingAssembly();
+
+    public static string CopyrightText => $"© {DateTime.Now.Year} {DeveloperAttribution}. All rights reserved.";
 
     public static string DisplayVersion
     {

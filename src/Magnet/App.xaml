@@ -8,14 +8,82 @@
         <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8"/>
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#111827"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#94A3B8"/>
         <SolidColorBrush x:Key="BorderSoftBrush" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="WindowBorderBrush" Color="#D8DEE8"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="HoverBrush" Color="#E5E7EB"/>
+        <SolidColorBrush x:Key="PressedBrush" Color="#D1D5DB"/>
+        <SolidColorBrush x:Key="IconForegroundBrush" Color="#4B5563"/>
+        <SolidColorBrush x:Key="SecondaryButtonBackgroundBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SecondaryButtonForegroundBrush" Color="#1F2937"/>
+        <SolidColorBrush x:Key="SecondaryButtonHoverBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#EFF6FF"/>
+        <SolidColorBrush x:Key="AccentSoftBorderBrush" Color="#BFDBFE"/>
+        <SolidColorBrush x:Key="AccentTextBrush" Color="#1D4ED8"/>
+        <SolidColorBrush x:Key="AccentInfoTextBrush" Color="#1E3A8A"/>
+        <SolidColorBrush x:Key="AccentInfoBodyBrush" Color="#475569"/>
+        <SolidColorBrush x:Key="RosterPillBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="RosterPillBorderBrush" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="RosterSelectedBrush" Color="#DBEAFE"/>
+        <SolidColorBrush x:Key="RosterHoverBorderBrush" Color="#93C5FD"/>
+        <SolidColorBrush x:Key="SenderNameBrush" Color="#334155"/>
+        <SolidColorBrush x:Key="TimestampBrush" Color="#64748B"/>
+        <SolidColorBrush x:Key="MineBubbleBrush" Color="#DBEAFE"/>
+        <SolidColorBrush x:Key="MineBubbleBorderBrush" Color="#BFDBFE"/>
+        <SolidColorBrush x:Key="QuickBubbleBrush" Color="#FEF3C7"/>
+        <SolidColorBrush x:Key="QuickBorderBrush" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="QuickTextBrush" Color="#92400E"/>
+        <SolidColorBrush x:Key="SystemBubbleBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="EmptyStateTextBrush" Color="#64748B"/>
+        <SolidColorBrush x:Key="DividerBrush" Color="#CBD5E1"/>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+
+        <Style TargetType="ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource BorderSoftBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="4"
+                                SnapsToDevicePixels="True">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A" Opacity="0.28" BlurRadius="16" ShadowDepth="3"/>
+                            </Border.Effect>
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
 
         <Style x:Key="IconButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="32"/>
             <Setter Property="Height" Value="32"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="#4B5563"/>
+            <Setter Property="Foreground" Value="{DynamicResource IconForegroundBrush}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -26,10 +94,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#E5E7EB"/>
+                                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#D1D5DB"/>
+                                <Setter Property="Background" Value="{DynamicResource PressedBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -38,7 +106,7 @@
         </Style>
 
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="18,9"/>
@@ -52,7 +120,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -64,9 +132,9 @@
         </Style>
 
         <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#1F2937"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryButtonForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="13,7"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -84,8 +152,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#F1F5F9"/>
-                                <Setter Property="BorderBrush" Value="#94A3B8"/>
+                                <Setter Property="Background" Value="{DynamicResource SecondaryButtonHoverBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource TextMutedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>

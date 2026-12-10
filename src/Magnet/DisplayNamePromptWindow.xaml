@@ -6,30 +6,31 @@
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#F8FAFC"
-        FontFamily="{StaticResource AppFont}">
-    <Border Margin="18" Padding="22" Background="White" CornerRadius="14" BorderBrush="#E2E8F0" BorderThickness="1">
+        Background="{DynamicResource WindowBackgroundBrush}"
+        FontFamily="{StaticResource AppFont}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Border Margin="18" Padding="22" Background="{DynamicResource SurfaceBrush}" CornerRadius="14" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="1">
         <StackPanel>
             <StackPanel Orientation="Horizontal">
-                <Border Width="42" Height="42" CornerRadius="11" Background="#2563EB">
+                <Border Width="42" Height="42" CornerRadius="11" Background="{DynamicResource AccentBrush}">
                     <TextBlock Text="M" Foreground="White" FontWeight="Bold" FontSize="21"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="Welcome to Magnet" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Set your office display name" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="Welcome to Magnet" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Set your office display name" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
             </StackPanel>
 
             <TextBlock Text="Enter the name coworkers should see next to your messages. It is saved on this machine for future launches."
                        Margin="0,18,0,0"
                        FontSize="12.5"
-                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
                        TextWrapping="Wrap"/>
             <TextBox x:Name="DisplayNameText"
                      Margin="0,12,0,0"
                      Padding="10,8"
-                     BorderBrush="#CBD5E1"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
                      BorderThickness="1"
                      FontSize="13"/>
 

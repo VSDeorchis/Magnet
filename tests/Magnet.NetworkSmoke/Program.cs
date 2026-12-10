@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Magnet;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -391,6 +392,54 @@ try
     }
 
     Console.WriteLine("PASS: device peer identity proofs verify correctly");
+
+    using var viewModelNetwork = new NetworkService(
+        null,
+        "ViewModel Test",
+        mriTechEnabled: true,
+        DeviceIdentity.CreateEphemeralForTests("ViewModelTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var viewModel = new MainViewModel(viewModelNetwork, new UserPreferences());
+    var firstEta = ChatMessageModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = "sender-one",
+            SenderName = "Alice MRI",
+            RecipientId = "*",
+            Body = "First ETA",
+            Kind = "scanEta",
+            EtaMinutes = 5,
+            SentAt = DateTimeOffset.Now
+        },
+        isMine: true);
+    var secondEta = ChatMessageModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = "sender-one",
+            SenderName = "Alice MRI",
+            RecipientId = "*",
+            Body = "Second ETA",
+            Kind = "scanEta",
+            EtaMinutes = 7,
+            SentAt = DateTimeOffset.Now
+        },
+        isMine: true);
+
+    viewModel.AddMessage(firstEta);
+    viewModel.AddMessage(secondEta);
+    if (viewModel.Messages.Count != 3 ||
+        viewModel.Messages[0] is not DateDividerModel { Date: var dividerDate } ||
+        dividerDate != DateTime.Today ||
+        !firstEta.IsEtaSuperseded ||
+        firstEta.QuickTitleText != "SCAN ETA SUPERSEDED" ||
+        firstEta.EtaCountdownText != "" ||
+        secondEta.IsEtaSuperseded ||
+        secondEta.EtaCountdownText == "")
+    {
+        throw new InvalidOperationException("Date dividers or scan ETA supersession behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
 
     if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
         parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||

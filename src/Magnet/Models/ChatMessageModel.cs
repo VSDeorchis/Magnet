@@ -1,11 +1,12 @@
 namespace Magnet.Models;
 
-public sealed class ChatMessageModel : ObservableObject
+public sealed class ChatMessageModel : ConversationEntryModel
 {
     private string _deliveryStatus = "";
     private string _acknowledgmentStatus = "";
     private bool _canAcknowledge;
     private bool _acknowledged;
+    private bool _etaSuperseded;
 
     public required string Id { get; init; }
     public required string SenderId { get; init; }
@@ -61,7 +62,7 @@ public sealed class ChatMessageModel : ObservableObject
     {
         get
         {
-            if (EtaEndsAt is null)
+            if (EtaEndsAt is null || IsEtaSuperseded)
             {
                 return "";
             }
@@ -82,7 +83,24 @@ public sealed class ChatMessageModel : ObservableObject
         }
     }
 
-    public string QuickTitleText => EtaEndsAt is null ? "URGENT MRI WORKFLOW" : "REMAINING SCAN TIME";
+    public bool IsEtaSuperseded
+    {
+        get => _etaSuperseded;
+        private set
+        {
+            if (SetProperty(ref _etaSuperseded, value))
+            {
+                OnPropertyChanged(nameof(EtaCountdownText));
+                OnPropertyChanged(nameof(EtaSupersededText));
+                OnPropertyChanged(nameof(QuickTitleText));
+            }
+        }
+    }
+
+    public string EtaSupersededText => IsEtaSuperseded ? "Superseded by a newer scan ETA" : "";
+    public string QuickTitleText => EtaEndsAt is null
+        ? "URGENT MRI WORKFLOW"
+        : IsEtaSuperseded ? "SCAN ETA SUPERSEDED" : "REMAINING SCAN TIME";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
     public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
 
@@ -90,6 +108,14 @@ public sealed class ChatMessageModel : ObservableObject
     {
         OnPropertyChanged(nameof(RelativeTimestampText));
         OnPropertyChanged(nameof(EtaCountdownText));
+    }
+
+    public void MarkEtaSuperseded()
+    {
+        if (EtaEndsAt is not null)
+        {
+            IsEtaSuperseded = true;
+        }
     }
 
     public string DeliveryStatus

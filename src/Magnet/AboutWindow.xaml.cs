@@ -10,7 +10,7 @@ public partial class AboutWindow : Window
         InitializeComponent();
 
         VersionText.Text = $"Version {ApplicationInfo.DisplayVersion}";
-        CopyrightText.Text = $"© {DateTime.Now.Year} Vincent S. DeOrchis, M.D. M.S. FAAN. All rights reserved.";
+        CopyrightText.Text = ApplicationInfo.CopyrightText;
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)

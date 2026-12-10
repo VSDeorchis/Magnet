@@ -1,0 +1,67 @@
+<Window x:Class="Magnet.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Magnet"
+        Width="430"
+        Height="300"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        FontFamily="{StaticResource AppFont}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Border Margin="10"
+            Padding="30,26"
+            CornerRadius="20"
+            Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect Color="#0F172A" Opacity="0.24" BlurRadius="26" ShadowDepth="3"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Image Source="/Magnet;component/Assets/magnet.png"
+                       Width="78"
+                       Height="78"
+                       HorizontalAlignment="Center"/>
+                <TextBlock Text="MAGNET"
+                           Margin="0,15,0,0"
+                           FontSize="29"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Margin="0,8,0,0"
+                           MaxWidth="330"
+                           FontSize="13"
+                           Foreground="{DynamicResource AccentInfoTextBrush}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap">
+                    <Run FontWeight="Bold">M</Run><Run>RI</Run>
+                    <Run FontWeight="Bold"> A</Run><Run>ppointment</Run>
+                    <Run FontWeight="Bold"> G</Run><Run>ateway &amp;</Run>
+                    <Run FontWeight="Bold"> N</Run><Run>etwork</Run>
+                    <Run FontWeight="Bold"> E</Run><Run>xchange</Run>
+                    <Run FontWeight="Bold"> T</Run><Run>ool</Run>
+                </TextBlock>
+            </StackPanel>
+
+            <TextBlock x:Name="CopyrightText"
+                       Grid.Row="1"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"/>
+        </Grid>
+    </Border>
+</Window>

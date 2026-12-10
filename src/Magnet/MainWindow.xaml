@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:converters="clr-namespace:Magnet.Converters"
+        xmlns:models="clr-namespace:Magnet.Models"
         Title="Magnet"
         Width="440"
         Height="660"
@@ -13,7 +14,8 @@
         Background="Transparent"
         ResizeMode="CanResizeWithGrip"
         Topmost="{Binding AlwaysOnTop, Mode=OneWay}"
-        FontFamily="{StaticResource AppFont}">
+        FontFamily="{StaticResource AppFont}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -22,8 +24,8 @@
     </Window.Resources>
 
     <Border CornerRadius="16"
-            Background="#F8FAFC"
-            BorderBrush="#D8DEE8"
+            Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
             BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="#0F172A" Opacity="0.18" BlurRadius="22" ShadowDepth="2"/>
@@ -41,18 +43,18 @@
             <!-- Title bar -->
             <Border x:Name="TitleBar"
                     Grid.Row="0"
-                    Background="White"
+                    Background="{DynamicResource SurfaceBrush}"
                     CornerRadius="16,16,0,0"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid Margin="14,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="28" Height="28" CornerRadius="8" Background="#2563EB">
+                        <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource AccentBrush}">
                             <TextBlock Text="M" Foreground="White" FontWeight="Bold" FontSize="15"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="10,0,0,0">
-                            <TextBlock Text="Magnet" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="{Binding StatusSummary}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock Text="Magnet" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding StatusSummary}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -77,7 +79,7 @@
             </Border>
 
             <!-- Recipients and presence roster -->
-            <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,1">
+            <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,1">
                 <Grid Margin="12,9">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -85,11 +87,11 @@
                     </Grid.RowDefinitions>
 
                     <Grid>
-                        <TextBlock Text="Send to" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Send to" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <TextBlock Text="{Binding StatusSummary}"
                                    HorizontalAlignment="Right"
                                    FontSize="11"
-                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Grid>
 
                     <Border Grid.Row="1" Margin="0,7,0,1">
@@ -112,22 +114,22 @@
                                                         <Border x:Name="Pill"
                                                                 Padding="9,6"
                                                                 CornerRadius="17"
-                                                                Background="#F1F5F9"
-                                                                BorderBrush="#E2E8F0"
+                                                                Background="{DynamicResource SurfaceAltBrush}"
+                                                                BorderBrush="{DynamicResource BorderSoftBrush}"
                                                                 BorderThickness="1">
                                                             <StackPanel Orientation="Horizontal">
                                                                 <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center"/>
                                                                 <TextBlock Text="{Binding DisplayName}" Margin="7,0,0,0" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                                <TextBlock Text="{Binding StatusText}" Margin="6,0,0,0" FontSize="10" Foreground="#64748B" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding StatusText}" Margin="6,0,0,0" FontSize="10" Foreground="{DynamicResource TimestampBrush}" VerticalAlignment="Center"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                <Setter TargetName="Pill" Property="Background" Value="#DBEAFE"/>
-                                                                <Setter TargetName="Pill" Property="BorderBrush" Value="#2563EB"/>
+                                                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource RosterSelectedBrush}"/>
+                                                                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                             </DataTrigger>
                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="Pill" Property="BorderBrush" Value="#93C5FD"/>
+                                                                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource RosterHoverBorderBrush}"/>
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
@@ -138,9 +140,9 @@
                                 </ItemsControl>
                             </ScrollViewer>
 
-                            <Border Background="#F8FAFC" CornerRadius="8" Padding="10,8"
+                            <Border Background="{DynamicResource WindowBackgroundBrush}" CornerRadius="8" Padding="10,8"
                                     Visibility="{Binding HasNoDetectedUsers, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="No other users detected online" FontSize="12" Foreground="#64748B"/>
+                                <TextBlock Text="No other users detected online" FontSize="12" Foreground="{DynamicResource TimestampBrush}"/>
                             </Border>
                         </Grid>
                     </Border>
@@ -149,18 +151,18 @@
 
             <!-- MRI technician quick actions -->
             <Border Grid.Row="2"
-                    Background="#EFF6FF"
-                    BorderBrush="#BFDBFE"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource AccentSoftBorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="12,8"
                     Visibility="{Binding ShowMriTechFeatures, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel>
-                    <TextBlock Text="MRI Tech shortcuts" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8"/>
+                    <TextBlock Text="MRI Tech shortcuts" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                         <Button Content="Ready for next patient"
                                 Command="{Binding QuickActionCommand}"
                                 CommandParameter="ready"
-                                Background="#2563EB"
+                                Background="{DynamicResource AccentBrush}"
                                 Foreground="White"
                                 BorderThickness="0"
                                 Padding="10,6"
@@ -207,8 +209,8 @@
                             </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
+                    <ListBox.Resources>
+                        <DataTemplate DataType="{x:Type models:ChatMessageModel}">
                             <Grid Margin="14,3">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -219,39 +221,46 @@
                                         HorizontalAlignment="Left"
                                         Padding="11,9"
                                         CornerRadius="13"
-                                        Background="White"
-                                        BorderBrush="#E2E8F0"
+                                        Background="{DynamicResource SurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderSoftBrush}"
                                         BorderThickness="1">
                                     <StackPanel>
                                         <StackPanel x:Name="Header" Orientation="Horizontal" Margin="0,0,0,4">
                                             <TextBlock Text="{Binding SenderName}"
                                                        FontSize="11.5"
                                                        FontWeight="SemiBold"
-                                                       Foreground="#334155"/>
-                                            <TextBlock Text=" · " FontSize="10.5" Foreground="#94A3B8"/>
+                                                       Foreground="{DynamicResource SenderNameBrush}"/>
+                                            <TextBlock Text=" · " FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
                                             <TextBlock Text="{Binding TimestampText}"
                                                        FontSize="10.5"
-                                                       Foreground="#64748B"/>
+                                                       Foreground="{DynamicResource TimestampBrush}"/>
                                         </StackPanel>
                                         <TextBlock x:Name="QuickTitle"
                                                    Text="{Binding QuickTitleText}"
                                                    FontSize="10"
                                                    FontWeight="Bold"
-                                                   Foreground="#92400E"
+                                                   Foreground="{DynamicResource QuickTextBrush}"
                                                    Visibility="Collapsed"/>
                                         <TextBlock Text="{Binding Body}"
                                                    FontSize="13.5"
-                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                                    TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding EtaCountdownText}"
                                                    FontSize="17"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#92400E"
+                                                   Foreground="{DynamicResource QuickTextBrush}"
                                                    Margin="0,5,0,0"
                                                    Visibility="{Binding EtaCountdownText, Converter={StaticResource StringToVisibility}}"/>
+                                        <TextBlock Text="{Binding EtaSupersededText}"
+                                                   FontSize="11"
+                                                   FontStyle="Italic"
+                                                   Foreground="{DynamicResource QuickTextBrush}"
+                                                   Margin="0,5,0,0"
+                                                   TextWrapping="Wrap"
+                                                   Visibility="{Binding EtaSupersededText, Converter={StaticResource StringToVisibility}}"/>
                                         <TextBlock Text="{Binding ConversationLabel}"
                                                    FontSize="10"
-                                                   Foreground="#64748B"
+                                                   Foreground="{DynamicResource TimestampBrush}"
                                                    Margin="0,5,0,0"
                                                    Visibility="{Binding IsDirect, Converter={StaticResource BoolToVisibility}}"/>
                                         <Button x:Name="AcknowledgeButton"
@@ -278,13 +287,13 @@
                                         </Button>
                                         <TextBlock Text="{Binding AcknowledgmentStatus}"
                                                    FontSize="10.5"
-                                                   Foreground="#92400E"
+                                                   Foreground="{DynamicResource QuickTextBrush}"
                                                    Margin="0,6,0,0"
                                                    TextWrapping="Wrap"
                                                    Visibility="{Binding AcknowledgmentStatus, Converter={StaticResource StringToVisibility}}"/>
                                         <TextBlock Text="{Binding DeliveryStatus}"
                                                    FontSize="10"
-                                                   Foreground="#64748B"
+                                                   Foreground="{DynamicResource TimestampBrush}"
                                                    Margin="0,5,0,0"
                                                    TextWrapping="Wrap"
                                                    Visibility="{Binding DeliveryStatus, Converter={StaticResource StringToVisibility}}"/>
@@ -294,35 +303,52 @@
                                            Grid.Row="1"
                                            Text="{Binding RelativeTimestampText}"
                                            FontSize="9.5"
-                                           Foreground="#94A3B8"
+                                           Foreground="{DynamicResource TextMutedBrush}"
                                            Margin="13,2,0,0"
                                            HorizontalAlignment="Left"/>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsMine}" Value="True">
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
-                                    <Setter TargetName="Bubble" Property="Background" Value="#DBEAFE"/>
-                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="#BFDBFE"/>
+                                    <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource MineBubbleBrush}"/>
+                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="{DynamicResource MineBubbleBorderBrush}"/>
                                     <Setter TargetName="RelativeTimestamp" Property="HorizontalAlignment" Value="Right"/>
                                     <Setter TargetName="RelativeTimestamp" Property="Margin" Value="0,2,13,0"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsQuickAction}" Value="True">
-                                    <Setter TargetName="Bubble" Property="Background" Value="#FEF3C7"/>
-                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="#F59E0B"/>
+                                    <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource QuickBubbleBrush}"/>
+                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="{DynamicResource QuickBorderBrush}"/>
                                     <Setter TargetName="Bubble" Property="BorderThickness" Value="2"/>
                                     <Setter TargetName="QuickTitle" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsSystemMessage}" Value="True">
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Center"/>
-                                    <Setter TargetName="Bubble" Property="Background" Value="#F1F5F9"/>
-                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="#E2E8F0"/>
+                                    <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource SystemBubbleBrush}"/>
+                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="{DynamicResource BorderSoftBrush}"/>
                                     <Setter TargetName="Header" Property="Visibility" Value="Collapsed"/>
                                     <Setter TargetName="RelativeTimestamp" Property="HorizontalAlignment" Value="Center"/>
                                     <Setter TargetName="RelativeTimestamp" Property="Margin" Value="0,2,0,0"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:DateDividerModel}">
+                            <Grid Margin="14,12,14,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding DateText}"
+                                           Padding="10,0"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <Border Grid.Column="2" Height="1" Background="{DynamicResource DividerBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.Resources>
                 </ListBox>
 
                 <Border Margin="30,0" VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -333,19 +359,19 @@
                                    Margin="0,8,0,0"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Foreground="#64748B"
+                                   Foreground="{DynamicResource TimestampBrush}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock Text="Nothing is saved when Magnet closes."
                                    Margin="0,3,0,0"
                                    FontSize="11"
-                                   Foreground="#94A3B8"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
             </Grid>
 
             <!-- Composer -->
-            <Border Grid.Row="4" Background="White" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16">
+            <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16">
                 <Grid Margin="12,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -367,7 +393,7 @@
                            Placement="Top"
                            StaysOpen="False"
                            AllowsTransparency="True">
-                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="8">
+                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8">
                             <Border.Effect>
                                 <DropShadowEffect Color="#0F172A" Opacity="0.18" BlurRadius="14" ShadowDepth="2"/>
                             </Border.Effect>
@@ -406,7 +432,7 @@
                              Text="{Binding DraftMessage, UpdateSourceTrigger=PropertyChanged}"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
-                             BorderBrush="#CBD5E1"
+                             BorderBrush="{DynamicResource InputBorderBrush}"
                              BorderThickness="1"
                              FontSize="13"
                              PreviewKeyDown="MessageInput_KeyDown">

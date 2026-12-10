@@ -11,13 +11,15 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 - Supports messages to **Everyone** or to one selected user
 - Authenticates devices without passwords using a persistent device certificate and mutual TLS 1.2/1.3
 - Shows date and time with every message, plus a live relative caption such as “5 minutes ago”
+- Inserts a labeled date divider at midnight when Magnet remains open overnight
 - Includes an emoji picker; image/file transfer is intentionally not included
 - Keeps messages only in memory: closing Magnet permanently discards the conversation
 - Starts with an empty message area every time
+- Matches the Windows light or dark app theme automatically
 - Optional MRI Tech shortcuts:
   - **Ready for next patient** — prominent amber alert requiring recipient acknowledgment
   - **In magnet**
-  - **ETA** — prompts for remaining scan minutes and shows recipients a live countdown to zero
+  - **ETA** — prompts for remaining scan minutes and shows a live countdown to zero on sender and recipient screens; a newer ETA supersedes earlier countdowns
 - Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
 - Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it
 - Checks GitHub Releases once per day for verified automatic updates; the **⋯** menu also has **Check for Updates** for an immediate check
@@ -33,7 +35,9 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 
 When no other clients are reachable, the roster reports **“No other users detected online.”**
 
-## Docking and About
+## Startup, appearance, docking, and About
+
+Magnet briefly shows a branded splash screen with the logo, MAGNET name, full acronym expansion, and copyright attribution before opening the chat window. Its light and dark colors follow the Windows app theme and update when that theme changes.
 
 By default, Magnet docks to the right edge of the screen using Windows' AppBar mechanism. Windows reserves that strip of workspace, so other windows maximize beside Magnet instead of covering it. To use Magnet as a movable floating window instead, open Preferences and clear **Dock to the right edge and reserve space for Magnet**.
 

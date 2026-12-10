@@ -7,9 +7,10 @@
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="#F8FAFC"
-        FontFamily="{StaticResource AppFont}">
-    <Border Margin="16" Padding="18" Background="White" CornerRadius="12" BorderBrush="#E2E8F0" BorderThickness="1">
+        Background="{DynamicResource WindowBackgroundBrush}"
+        FontFamily="{StaticResource AppFont}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Border Margin="16" Padding="18" Background="{DynamicResource SurfaceBrush}" CornerRadius="12" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -18,20 +19,20 @@
             </Grid.RowDefinitions>
 
             <StackPanel>
-                <TextBlock Text="Preferences" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <TextBlock Text="Preferences" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBlock Text="Magnet saves these preferences only. Chat messages are never written to disk."
                            Margin="0,4,0,0"
                            FontSize="11.5"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            TextWrapping="Wrap"/>
             </StackPanel>
 
             <StackPanel Grid.Row="1" Margin="0,20,0,8">
-                <TextBlock Text="Display name" FontSize="11.5" FontWeight="SemiBold" Foreground="#374151"/>
+                <TextBlock Text="Display name" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                 <TextBox x:Name="DisplayNameText"
                          Margin="0,6,0,16"
                          Padding="10,8"
-                         BorderBrush="#CBD5E1"
+                         BorderBrush="{DynamicResource InputBorderBrush}"
                          BorderThickness="1"
                          FontSize="13"/>
 

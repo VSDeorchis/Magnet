@@ -61,7 +61,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public ObservableCollection<RosterItem> Roster { get; } = [];
-    public ObservableCollection<ChatMessageModel> Messages { get; } = [];
+    public ObservableCollection<ConversationEntryModel> Messages { get; } = [];
 
     public IReadOnlyList<string> EmojiItems { get; } =
     [
@@ -135,20 +135,46 @@ public sealed class MainViewModel : ObservableObject
 
     public void AddMessage(ChatMessageModel message)
     {
+        if (message.EtaEndsAt is not null)
+        {
+            foreach (var etaMessage in ChatMessages()
+                         .Where(existing => existing.EtaEndsAt is not null)
+                         .ToList())
+            {
+                etaMessage.MarkEtaSuperseded();
+            }
+        }
+
+        EnsureDateDivider(DateTime.Today);
         Messages.Add(message);
         TrimMessages(requiresAcknowledgment: true);
         TrimMessages(requiresAcknowledgment: false);
     }
 
+    private IEnumerable<ChatMessageModel> ChatMessages()
+    {
+        return Messages.OfType<ChatMessageModel>();
+    }
+
+    private void EnsureDateDivider(DateTime date)
+    {
+        var lastDivider = Messages.OfType<DateDividerModel>().LastOrDefault();
+        if (lastDivider?.Date != date.Date)
+        {
+            Messages.Add(new DateDividerModel(date));
+        }
+    }
+
     private void TrimMessages(bool requiresAcknowledgment)
     {
-        while (Messages.Count(message => HasPendingAcknowledgment(message) == requiresAcknowledgment) >
+        while (ChatMessages().Count(message => HasPendingAcknowledgment(message) == requiresAcknowledgment) >
                MaxRetainedMessagesPerAcknowledgmentState)
         {
             var removalIndex = -1;
             for (var index = 0; index < Messages.Count; index++)
             {
-                if (HasPendingAcknowledgment(Messages[index]) == requiresAcknowledgment)
+                if (Messages[index] is ChatMessageModel message &&
+                    HasPendingAcknowledgment(message) == requiresAcknowledgment)
                 {
                     removalIndex = index;
                     break;
@@ -166,7 +192,12 @@ public sealed class MainViewModel : ObservableObject
 
     private void RefreshRelativeTimestamps()
     {
-        foreach (var message in Messages)
+        if (ChatMessages().Any())
+        {
+            EnsureDateDivider(DateTime.Today);
+        }
+
+        foreach (var message in ChatMessages())
         {
             message.RefreshRelativeTimestamp();
         }
@@ -386,7 +417,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void ReceiveAcknowledgment(AckMessage acknowledgment)
     {
-        var model = Messages.FirstOrDefault(message => message.Id == acknowledgment.MessageId);
+        var model = ChatMessages().FirstOrDefault(message => message.Id == acknowledgment.MessageId);
         if (model is null ||
             !model.IsMine ||
             !model.ExpectedAcknowledgmentIds.Contains(acknowledgment.AcknowledgedById) ||
