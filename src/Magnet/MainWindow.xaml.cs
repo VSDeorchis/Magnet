@@ -71,7 +71,16 @@ public partial class MainWindow : Window
 
         if (window.ShowDialog() == true)
         {
-            _viewModel.ApplyPreferences(window.Preferences);
+            var saved = _viewModel.ApplyPreferences(window.Preferences);
+            if (!saved)
+            {
+                MessageBox.Show(
+                    this,
+                    "Your preferences were applied for this session, but Windows would not let Magnet save them for future launches.",
+                    "Magnet",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
     }
 

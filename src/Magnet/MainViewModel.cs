@@ -118,7 +118,7 @@ public sealed class MainViewModel : ObservableObject
         await _network.StartAsync();
     }
 
-    public void ApplyPreferences(UserPreferences preferences)
+    public bool ApplyPreferences(UserPreferences preferences)
     {
         if (string.IsNullOrWhiteSpace(preferences.DisplayName))
         {
@@ -126,10 +126,20 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _preferences = preferences;
-        PreferencesStore.Save(preferences);
+        var saved = true;
+        try
+        {
+            PreferencesStore.Save(preferences);
+        }
+        catch
+        {
+            saved = false;
+        }
+
         _network.UpdateIdentity(preferences.DisplayName, preferences.ShowMriTechFeatures);
         OnPropertyChanged(nameof(ShowMriTechFeatures));
         OnPropertyChanged(nameof(AlwaysOnTop));
+        return saved;
     }
 
     private void SelectRecipient(RosterItem? recipient)
