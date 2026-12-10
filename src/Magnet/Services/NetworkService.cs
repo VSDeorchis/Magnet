@@ -102,9 +102,25 @@ public sealed class NetworkService : IDisposable
 
     public void UpdateIdentity(string displayName, bool mriTechEnabled)
     {
+        _ = RunAsyncSafely(() => UpdateIdentityAsync(displayName, mriTechEnabled));
+    }
+
+    public async Task UpdateIdentityAsync(string displayName, bool mriTechEnabled)
+    {
         _displayName = displayName;
         _mriTechEnabled = mriTechEnabled;
-        _ = SendPresenceOnceAsync();
+
+        var identityUpdate = new IdentityMessage
+        {
+            PeerId = PeerId,
+            DisplayName = displayName
+        };
+        foreach (var peerId in _connections.Keys.ToArray())
+        {
+            await SendToPeerAsync(peerId, identityUpdate);
+        }
+
+        await SendPresenceOnceAsync();
     }
 
     public IReadOnlyList<PeerInfo> GetOnlinePeers()
@@ -588,6 +604,16 @@ public sealed class NetworkService : IDisposable
 
             switch (typeElement.GetString())
             {
+                case "identity":
+                    var identity = JsonSerializer.Deserialize<IdentityMessage>(payload, JsonOptions);
+                    if (identity is not null &&
+                        identity.PeerId == connection.PeerId &&
+                        !string.IsNullOrWhiteSpace(identity.DisplayName))
+                    {
+                        connection.UpdateDisplayName(identity.DisplayName);
+                        MarkPeerSeen(connection.PeerId, identity.DisplayName, null);
+                    }
+                    break;
                 case "chat":
                     var chat = JsonSerializer.Deserialize<ChatMessage>(payload, JsonOptions);
                     if (chat is not null &&
@@ -1054,7 +1080,7 @@ public sealed class NetworkService : IDisposable
         }
 
         public string PeerId { get; }
-        public string DisplayName { get; }
+        public string DisplayName { get; private set; }
         public TcpClient Client { get; }
         public SslStream Stream { get; }
         public IPAddress? RemoteAddress { get; }
@@ -1080,6 +1106,11 @@ public sealed class NetworkService : IDisposable
                 _rateWindowFrames++;
                 return true;
             }
+        }
+
+        public void UpdateDisplayName(string displayName)
+        {
+            DisplayName = displayName;
         }
 
         public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)

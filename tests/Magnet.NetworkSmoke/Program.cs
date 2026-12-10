@@ -194,6 +194,31 @@ try
 
     Console.WriteLine("PASS: authenticated peer display names are enforced");
 
+    aliceReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    await bob.UpdateIdentityAsync("Bob Updated", mriTechEnabled: false);
+    var renamedPeerChat = new ChatMessage
+    {
+        SenderId = bob.PeerId,
+        SenderName = "Bob Front Desk",
+        RecipientId = alice.PeerId,
+        Body = "Renamed peer probe",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var renamedPeerSendResult = await bob.SendChatAsync(renamedPeerChat, [alice.PeerId]);
+    if (renamedPeerSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The renamed-peer probe could not be sent.");
+    }
+
+    var receivedRenamedPeerChat = await aliceReceivedChat.Task.WaitAsync(timeout.Token);
+    if (receivedRenamedPeerChat.SenderName != "Bob Updated")
+    {
+        throw new InvalidOperationException("Alice did not receive Bob's updated authenticated display name.");
+    }
+
+    Console.WriteLine("PASS: display-name updates propagate on authenticated connections");
+
     using var originalIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
     using var replacementIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
     using var otherIdentity = DeviceIdentity.CreateEphemeralForTests("OtherTestDevice");

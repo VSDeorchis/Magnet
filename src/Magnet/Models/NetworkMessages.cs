@@ -22,6 +22,13 @@ public sealed class HelloMessage
     public string PeerIdSignature { get; set; } = "";
 }
 
+public sealed class IdentityMessage
+{
+    public string Type { get; set; } = "identity";
+    public string PeerId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+}
+
 public sealed class ChatMessage
 {
     public string Type { get; set; } = "chat";
