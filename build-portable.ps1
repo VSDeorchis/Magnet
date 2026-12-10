@@ -15,7 +15,15 @@ function Test-DotNetSdk {
     }
 
     $sdkLines = & $Path --list-sdks 2>$null
-    return $LASTEXITCODE -eq 0 -and @($sdkLines | Where-Object { $_ -match '^\S+\s+\[' }).Count -gt 0
+    $compatibleSdks = @($sdkLines | Where-Object {
+        if ($_ -match '^(\d+)\.') {
+            [int]$Matches[1] -ge 8
+        }
+        else {
+            $false
+        }
+    })
+    return $LASTEXITCODE -eq 0 -and $compatibleSdks.Count -gt 0
 }
 
 $dotnetExe = $null
