@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -26,6 +28,7 @@ public partial class MainWindow : Window
 
         _viewModel.EmojiInsertRequested += (_, emoji) => InsertEmojiAtCaret(emoji);
         _viewModel.ScrollToEndRequested += (_, _) => ScrollMessagesToEnd();
+        _viewModel.QuickMessageReceived += (_, _) => FlashWindow();
 
         Loaded += async (_, _) =>
         {
@@ -108,5 +111,36 @@ public partial class MainWindow : Window
                 MessagesList.ScrollIntoView(MessagesList.Items[^1]);
             }
         });
+    }
+
+    private void FlashWindow()
+    {
+        var flashInfo = new FLASHWINFO
+        {
+            cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(),
+            hwnd = new WindowInteropHelper(this).Handle,
+            dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG,
+            uCount = 5,
+            dwTimeout = 0
+        };
+
+        FlashWindowEx(ref flashInfo);
+    }
+
+    private const uint FLASHW_ALL = 3;
+    private const uint FLASHW_TIMERNOFG = 12;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FlashWindowEx(ref FLASHWINFO flashInfo);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FLASHWINFO
+    {
+        public uint cbSize;
+        public IntPtr hwnd;
+        public uint dwFlags;
+        public uint uCount;
+        public uint dwTimeout;
     }
 }

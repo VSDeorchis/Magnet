@@ -66,6 +66,7 @@ public sealed class MainViewModel : ObservableObject
 
     public event EventHandler<string>? EmojiInsertRequested;
     public event EventHandler? ScrollToEndRequested;
+    public event EventHandler? QuickMessageReceived;
 
     public UserPreferences Preferences => _preferences;
 
@@ -243,9 +244,14 @@ public sealed class MainViewModel : ObservableObject
         Messages.Add(model);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
-        if (message.IsQuickAction && _preferences.PlayAlertSounds)
+        if (message.IsQuickAction)
         {
-            SystemSounds.Exclamation.Play();
+            if (_preferences.PlayAlertSounds)
+            {
+                SystemSounds.Exclamation.Play();
+            }
+
+            QuickMessageReceived?.Invoke(this, EventArgs.Empty);
         }
     }
 
