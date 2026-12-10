@@ -249,6 +249,17 @@ try
         }
     }
 
+    using var signingIdentity = DeviceIdentity.CreateEphemeralForTests("SigningTestDevice");
+    using var wrongIdentity = DeviceIdentity.CreateEphemeralForTests("WrongSigningTestDevice");
+    var peerProof = signingIdentity.SignPeerId("test-peer");
+    if (!DeviceIdentity.VerifyPeerIdSignature(signingIdentity.Certificate, "test-peer", peerProof) ||
+        DeviceIdentity.VerifyPeerIdSignature(signingIdentity.Certificate, "other-peer", peerProof) ||
+        DeviceIdentity.VerifyPeerIdSignature(wrongIdentity.Certificate, "test-peer", peerProof))
+    {
+        throw new InvalidOperationException("Device peer identity proof validation behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: device peer identity proofs verify correctly");
     Console.WriteLine("Network smoke test passed.");
     return 0;
 }

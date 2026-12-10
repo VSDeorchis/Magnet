@@ -434,7 +434,8 @@ public sealed class NetworkService : IDisposable
             {
                 PeerId = PeerId,
                 DisplayName = _displayName,
-                DeviceName = _deviceIdentity.DeviceName
+                DeviceName = _deviceIdentity.DeviceName,
+                PeerIdSignature = _deviceIdentity.SignPeerId(PeerId)
             };
 
             await WriteFrameAsync(sslStream, JsonSerializer.SerializeToUtf8Bytes(hello, JsonOptions), timeout.Token);
@@ -444,6 +445,7 @@ public sealed class NetworkService : IDisposable
             if (remoteHello is null ||
                 string.IsNullOrWhiteSpace(remoteHello.PeerId) ||
                 string.IsNullOrWhiteSpace(remoteHello.DeviceName) ||
+                string.IsNullOrWhiteSpace(remoteHello.PeerIdSignature) ||
                 remoteHello.DeviceName.Length > 128 ||
                 remoteHello.PeerId == PeerId ||
                 (expectedPeerId is not null && !string.Equals(remoteHello.PeerId, expectedPeerId, StringComparison.Ordinal)))
@@ -454,6 +456,14 @@ public sealed class NetworkService : IDisposable
             if (sslStream.RemoteCertificate is not X509Certificate2 remoteCertificate)
             {
                 throw new AuthenticationException("The Magnet peer did not provide a device certificate.");
+            }
+
+            if (!DeviceIdentity.VerifyPeerIdSignature(
+                    remoteCertificate,
+                    remoteHello.PeerId,
+                    remoteHello.PeerIdSignature))
+            {
+                throw new AuthenticationException("The Magnet peer identity proof is invalid.");
             }
 
             var remoteDeviceFingerprint = DeviceIdentity.GetPublicKeyFingerprint(remoteCertificate);
@@ -615,7 +625,7 @@ public sealed class NetworkService : IDisposable
         }
 
         if (announcement is null ||
-            announcement.Protocol != "Magnet/2" ||
+            announcement.Protocol != "Magnet/3" ||
             string.IsNullOrWhiteSpace(announcement.PeerId) ||
             string.IsNullOrWhiteSpace(announcement.DisplayName) ||
             announcement.PeerId == PeerId ||

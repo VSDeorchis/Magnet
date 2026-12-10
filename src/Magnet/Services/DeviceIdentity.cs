@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 namespace Magnet.Services;
 
@@ -63,6 +64,39 @@ public sealed class DeviceIdentity : IDisposable
             });
 
         return new DeviceIdentity(deviceName, new ECDsaCng(cngKey), cngKey);
+    }
+
+    public string SignPeerId(string peerId)
+    {
+        var signature = _key.SignData(
+            Encoding.UTF8.GetBytes(peerId),
+            HashAlgorithmName.SHA256);
+        return Convert.ToBase64String(signature);
+    }
+
+    public static bool VerifyPeerIdSignature(X509Certificate2 certificate, string peerId, string signature)
+    {
+        try
+        {
+            using var publicKey = certificate.GetECDsaPublicKey();
+            if (publicKey is null)
+            {
+                return false;
+            }
+
+            return publicKey.VerifyData(
+                Encoding.UTF8.GetBytes(peerId),
+                Convert.FromBase64String(signature),
+                HashAlgorithmName.SHA256);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     public static string GetPublicKeyFingerprint(X509Certificate2 certificate)
