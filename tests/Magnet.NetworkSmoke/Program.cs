@@ -1,4 +1,6 @@
+using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -261,6 +263,60 @@ try
     }
 
     Console.WriteLine("PASS: device peer identity proofs verify correctly");
+
+    if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
+        parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||
+        UpdateService.TryParseReleaseVersion("v0.3.0-beta", out _) ||
+        !UpdateService.TryParseReleaseVersion("0.2.1", out _))
+    {
+        throw new InvalidOperationException("Release version parsing behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: release update versions parse correctly");
+
+    var updateTestRoot = Path.Combine(Path.GetTempPath(), $"magnet-update-test-{Guid.NewGuid():N}");
+    try
+    {
+        var updateBytes = Encoding.UTF8.GetBytes("test magnet update payload");
+        var updateHash = Convert.ToHexString(SHA256.HashData(updateBytes));
+        using var updateHandler = new FakeUpdateReleaseHandler(updateBytes, updateHash);
+        using var updateService = new UpdateService(
+            new Version(0, 1, 0),
+            Path.Combine(updateTestRoot, "update-state.json"),
+            Path.Combine(updateTestRoot, "updates"),
+            updateHandler);
+        UpdateReadyEventArgs? readyEvent = null;
+        updateService.UpdateReady += (_, args) => readyEvent = args;
+
+        await updateService.CheckForUpdatesAsync();
+        var stagedFiles = Directory.Exists(Path.Combine(updateTestRoot, "updates"))
+            ? Directory.GetFiles(Path.Combine(updateTestRoot, "updates"), "Magnet-9.9.9.exe")
+            : [];
+        if (readyEvent?.Version != "9.9.9" ||
+            stagedFiles.Length != 1 ||
+            !File.ReadAllBytes(stagedFiles[0]).SequenceEqual(updateBytes) ||
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(stagedFiles[0]))) != updateHash)
+        {
+            throw new InvalidOperationException("The verified update was not staged correctly.");
+        }
+
+        Console.WriteLine("PASS: update release downloads verify and stage correctly");
+    }
+    finally
+    {
+        try
+        {
+            if (Directory.Exists(updateTestRoot))
+            {
+                Directory.Delete(updateTestRoot, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort test directory cleanup.
+        }
+    }
+
     Console.WriteLine("Network smoke test passed.");
     return 0;
 }
@@ -268,4 +324,52 @@ catch (Exception ex)
 {
     Console.Error.WriteLine($"FAIL: {ex.Message}");
     return 1;
+}
+
+sealed class FakeUpdateReleaseHandler(byte[] updateBytes, string updateHash) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri?.ToString() ?? "";
+        if (url == "https://api.github.com/repos/VSDeorchis/Magnet/releases/latest")
+        {
+            const string json = """
+{
+  "tag_name": "v9.9.9",
+  "assets": [
+    {
+      "name": "Magnet.exe",
+      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe"
+    },
+    {
+      "name": "Magnet.exe.sha256",
+      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe.sha256"
+    }
+  ]
+}
+""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
+
+        if (url.EndsWith("/Magnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(updateBytes)
+            });
+        }
+
+        if (url.EndsWith("/Magnet.exe.sha256", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(updateHash, Encoding.UTF8, "text/plain")
+            });
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
 }

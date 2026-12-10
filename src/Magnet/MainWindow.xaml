@@ -57,6 +57,17 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="MenuButton"
+                                Content="⋯"
+                                Style="{StaticResource IconButtonStyle}"
+                                ToolTip="Menu"
+                                Click="MenuButton_Click">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="About Magnet" Click="AboutMenuItem_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                         <Button Content="⚙" Style="{StaticResource IconButtonStyle}" ToolTip="Preferences" Click="PreferencesButton_Click"/>
                         <Button Content="—" Style="{StaticResource IconButtonStyle}" ToolTip="Minimize" Click="MinimizeButton_Click"/>
                         <Button Content="×" Style="{StaticResource IconButtonStyle}" ToolTip="Close" FontSize="18" Click="CloseButton_Click"/>
@@ -385,6 +396,17 @@
                             Command="{Binding SendMessageCommand}"/>
                 </Grid>
             </Border>
+
+            <Border x:Name="DockResizeHandle"
+                    Grid.RowSpan="5"
+                    Width="8"
+                    HorizontalAlignment="Left"
+                    Background="Transparent"
+                    Cursor="SizeWE"
+                    MouseLeftButtonDown="DockResizeHandle_MouseLeftButtonDown"
+                    MouseMove="DockResizeHandle_MouseMove"
+                    MouseLeftButtonUp="DockResizeHandle_MouseLeftButtonUp"
+                    LostMouseCapture="DockResizeHandle_LostMouseCapture"/>
         </Grid>
     </Border>
 </Window>

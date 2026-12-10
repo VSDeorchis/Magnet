@@ -63,7 +63,13 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $exe = Join-Path $output "Magnet.exe"
+$hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToUpperInvariant()
+$hashFile = "$exe.sha256"
+Set-Content -Path $hashFile -Value $hash -NoNewline -Encoding ascii
+
 Write-Host ""
 Write-Host "Portable executable created:"
 Write-Host "  $exe"
+Write-Host "SHA-256 release manifest created:"
+Write-Host "  $hashFile"
 Write-Host "Copy Magnet.exe to each office workstation. No installer or separate .NET runtime is required."

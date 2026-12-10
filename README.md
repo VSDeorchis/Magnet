@@ -19,16 +19,44 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
   - **In magnet**
   - **Scan complete**
 - Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
+- Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it
+- Checks GitHub Releases once per day for verified automatic updates
 
 ## Running the portable app
 
 1. Copy `Magnet.exe` to each Windows workstation.
 2. Double-click `Magnet.exe`; no installer, server, or separate .NET runtime is required.
 3. If Windows Firewall prompts for access, allow Magnet on **Private networks**.
-4. Open the gear menu → **Preferences** and enter the display name coworkers should see.
+4. On first launch, enter the display name coworkers should see when prompted. Magnet saves it on that machine and does not ask again; it can be changed later in Preferences.
 5. Keep all workstations on the same office LAN/broadcast domain. Magnet currently uses IPv4 broadcast and multicast discovery.
 
 When no other clients are reachable, the roster reports **“No other users detected online.”**
+
+## Docking and About
+
+By default, Magnet docks to the right edge of the screen using Windows' AppBar mechanism. Windows reserves that strip of workspace, so other windows maximize beside Magnet instead of covering it. To use Magnet as a movable floating window instead, open Preferences and clear **Dock to the right edge and reserve space for Magnet**.
+
+The title-bar **⋯** menu opens **About Magnet**, which shows the version, the full “MRI Appointment Gateway & Network Exchange Tool” name, developer attribution, and copyright year.
+
+## Automatic updates
+
+Magnet checks `VSDeorchis/Magnet` GitHub Releases at most once every 24 hours. When a newer stable release exists, Magnet:
+
+1. Downloads `Magnet.exe` and `Magnet.exe.sha256` over HTTPS
+2. Verifies the executable against its SHA-256 hash
+3. Stages the verified executable under `%LOCALAPPDATA%\Magnet\Updates`
+4. Automatically replaces the running executable and restarts Magnet the next time the user closes Magnet
+
+Update checks transmit no chat or patient information. The repository must remain public because private GitHub release assets cannot be downloaded without embedding credentials in the app.
+
+To publish an update:
+
+1. Increment `Version`, `AssemblyVersion`, and `FileVersion` in `src/Magnet/Magnet.csproj`
+2. Run `powershell -ExecutionPolicy Bypass -File .\build-portable.ps1`
+3. Create a GitHub Release with tag `vX.Y.Z` matching the project version
+4. Upload exactly these two assets from `publish\win-x64`: `Magnet.exe` and `Magnet.exe.sha256`
+
+Prerelease tags are ignored.
 
 ## Compiling Magnet
 
@@ -79,17 +107,18 @@ dotnet publish .\src\Magnet\Magnet.csproj `
 
 Magnet implements these technical safeguards:
 
-- LAN-only peer-to-peer communication; no cloud service or internet dependency
+- LAN-only peer-to-peer messaging; chat content never uses a cloud service or internet connection
 - Mutual TLS device authentication and encryption for chat messages in transit
 - No message database, log file, export, cache, or disk persistence
 - Message memory is discarded when the window closes or the workstation/process stops
-- Only preferences and device trust metadata are saved, at `%APPDATA%\Magnet\preferences.json` and `%APPDATA%\Magnet\trusted-devices.json`
+- Only preferences, device trust metadata, and update metadata are saved, at `%APPDATA%\Magnet\preferences.json`, `%APPDATA%\Magnet\trusted-devices.json`, and `%APPDATA%\Magnet\update-state.json`
 
 Important limits:
 
 - This software alone cannot make an office HIPAA compliant. HIPAA compliance also requires workstation access controls, operating-system patching, physical/network security, workforce policies, risk analysis, and operational procedures.
 - Anyone using Magnet can choose their own display name. Treat the roster as a convenience, not a strong identity system.
 - Automatic trust-on-first-use does not require approval clicks, but it cannot protect against an unauthorized device that is already active during the very first contact. It does prevent a trusted device name from later being reused with a different key.
+- Automatic update checks contact GitHub over the internet. They contain no message or patient content, but offices that prohibit internet access should firewall that traffic and update Magnet manually.
 - Magnet cannot prevent screenshots, photographs, copying text, or a recipient repeating a message verbally.
 
 ## Development validation

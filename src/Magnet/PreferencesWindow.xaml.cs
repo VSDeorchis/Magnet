@@ -13,6 +13,7 @@ public partial class PreferencesWindow : Window
         DisplayNameText.Text = preferences.DisplayName;
         MriFeaturesCheck.IsChecked = preferences.ShowMriTechFeatures;
         AlwaysOnTopCheck.IsChecked = preferences.AlwaysOnTop;
+        DockToScreenRightCheck.IsChecked = preferences.DockToScreenRight;
         AlertSoundsCheck.IsChecked = preferences.PlayAlertSounds;
     }
 
@@ -31,6 +32,7 @@ public partial class PreferencesWindow : Window
         Preferences.DisplayName = displayName;
         Preferences.ShowMriTechFeatures = MriFeaturesCheck.IsChecked == true;
         Preferences.AlwaysOnTop = AlwaysOnTopCheck.IsChecked == true;
+        Preferences.DockToScreenRight = DockToScreenRightCheck.IsChecked == true;
         Preferences.PlayAlertSounds = AlertSoundsCheck.IsChecked == true;
         DialogResult = true;
     }
