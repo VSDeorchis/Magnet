@@ -391,9 +391,19 @@
                     </TextBox>
 
                     <Button Grid.Column="2"
-                            Content="Send"
+                            Width="38"
+                            Height="38"
+                            Padding="0"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Command="{Binding SendMessageCommand}"/>
+                            ToolTip="Send message"
+                            AutomationProperties.Name="Send message"
+                            Command="{Binding SendMessageCommand}">
+                        <Path Width="16"
+                              Height="16"
+                              Data="M16,2 L28,17 L20,17 L20,30 L12,30 L12,17 L4,17 Z"
+                              Fill="White"
+                              Stretch="Uniform"/>
+                    </Button>
                 </Grid>
             </Border>
 
