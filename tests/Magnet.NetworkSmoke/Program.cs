@@ -1,0 +1,116 @@
+using Magnet.Models;
+using Magnet.Services;
+
+using var alice = new NetworkService(null, "Alice MRI", mriTechEnabled: true);
+using var bob = new NetworkService(null, "Bob Front Desk", mriTechEnabled: false);
+
+var aliceSawBob = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var bobSawAlice = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var bobReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+var aliceReceivedAck = new TaskCompletionSource<AckMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+alice.PeerDiscovered += (_, peer) =>
+{
+    if (peer.PeerId == bob.PeerId)
+    {
+        aliceSawBob.TrySetResult();
+    }
+};
+
+bob.PeerDiscovered += (_, peer) =>
+{
+    if (peer.PeerId == alice.PeerId)
+    {
+        bobSawAlice.TrySetResult();
+    }
+};
+
+bob.ChatReceived += (_, message) =>
+{
+    if (message.SenderId == alice.PeerId)
+    {
+        bobReceivedChat.TrySetResult(message);
+    }
+};
+
+alice.AcknowledgmentReceived += (_, acknowledgment) =>
+{
+    if (acknowledgment.AcknowledgedById == bob.PeerId)
+    {
+        aliceReceivedAck.TrySetResult(acknowledgment);
+    }
+};
+
+try
+{
+    await alice.StartAsync();
+    await bob.StartAsync();
+
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    await Task.WhenAll(aliceSawBob.Task, bobSawAlice.Task).WaitAsync(timeout.Token);
+    Console.WriteLine("PASS: peers discovered each other");
+
+    var chat = new ChatMessage
+    {
+        SenderId = alice.PeerId,
+        SenderName = "Alice MRI",
+        RecipientId = bob.PeerId,
+        Body = "Ready for next patient",
+        Kind = "ready",
+        RequiresAcknowledgment = true,
+        SentAt = DateTimeOffset.Now
+    };
+
+    SendResult sendResult = default;
+    while (!timeout.IsCancellationRequested)
+    {
+        sendResult = await alice.SendChatAsync(chat, [bob.PeerId]);
+        if (sendResult.Sent == 1)
+        {
+            break;
+        }
+
+        await Task.Delay(500, timeout.Token);
+    }
+
+    if (sendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("Alice could not send the encrypted chat frame to Bob.");
+    }
+
+    var received = await bobReceivedChat.Task.WaitAsync(timeout.Token);
+    if (received.Body != chat.Body || received.Id != chat.Id || !received.RequiresAcknowledgment)
+    {
+        throw new InvalidOperationException("Bob received a corrupted or incorrect message.");
+    }
+
+    Console.WriteLine("PASS: encrypted direct chat frame delivered");
+
+    var acknowledgment = new AckMessage
+    {
+        MessageId = received.Id,
+        AcknowledgedById = bob.PeerId,
+        AcknowledgedByName = "Bob Front Desk",
+        AcknowledgedAt = DateTimeOffset.Now
+    };
+
+    if (!await bob.SendAcknowledgmentAsync(acknowledgment, alice.PeerId))
+    {
+        throw new InvalidOperationException("Bob could not send the acknowledgment to Alice.");
+    }
+
+    var receivedAck = await aliceReceivedAck.Task.WaitAsync(timeout.Token);
+    if (receivedAck.MessageId != chat.Id)
+    {
+        throw new InvalidOperationException("Alice received an acknowledgment for the wrong message.");
+    }
+
+    Console.WriteLine("PASS: acknowledgment delivered");
+    Console.WriteLine("Network smoke test passed.");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"FAIL: {ex.Message}");
+    return 1;
+}

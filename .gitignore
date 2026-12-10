@@ -1,0 +1,10 @@
+bin/
+obj/
+out/
+publish/
+.dotnet/
+.vs/
+*.user
+*.suo
+*.log
+dotnet-install.ps1

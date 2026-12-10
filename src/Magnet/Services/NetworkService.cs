@@ -1,0 +1,820 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using Magnet.Models;
+
+namespace Magnet.Services;
+
+public sealed class NetworkService : IDisposable
+{
+    public const int DiscoveryPort = 47474;
+    public const int PreferredTcpPort = 47475;
+
+    private static readonly IPAddress MulticastAddress = IPAddress.Parse("239.255.42.99");
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan PresenceInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan ConnectRetryInterval = TimeSpan.FromSeconds(4);
+
+    private readonly SynchronizationContext? _uiContext;
+    private readonly ConcurrentDictionary<string, PeerState> _peers = new();
+    private readonly ConcurrentDictionary<string, PeerConnection> _connections = new();
+    private readonly object _connectionRegistrationLock = new();
+    private readonly CancellationTokenSource _shutdown = new();
+
+    private UdpClient? _discoveryClient;
+    private TcpListener? _listener;
+    private X509Certificate2? _certificate;
+    private RSA? _certificateKey;
+    private string _displayName;
+    private bool _mriTechEnabled;
+    private bool _started;
+
+    public NetworkService(SynchronizationContext? uiContext, string displayName, bool mriTechEnabled)
+    {
+        _uiContext = uiContext;
+        _displayName = displayName;
+        _mriTechEnabled = mriTechEnabled;
+        PeerId = Guid.NewGuid().ToString("N");
+    }
+
+    public string PeerId { get; }
+    public int ListenPort { get; private set; }
+
+    public event EventHandler<PeerInfo>? PeerDiscovered;
+    public event EventHandler<PeerInfo>? PeerChanged;
+    public event EventHandler<string>? PeerDeparted;
+    public event EventHandler<ChatMessage>? ChatReceived;
+    public event EventHandler<AckMessage>? AcknowledgmentReceived;
+
+    public async Task StartAsync()
+    {
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+        CreateEphemeralCertificate();
+        StartTcpListener();
+        StartDiscoveryClient();
+
+        _ = RunAsyncSafely(DiscoveryReceiveLoopAsync);
+        _ = RunAsyncSafely(PresenceBroadcastLoopAsync);
+        _ = RunAsyncSafely(PeerMaintenanceLoopAsync);
+        _ = RunAsyncSafely(AcceptLoopAsync);
+
+        await SendPresenceOnceAsync();
+    }
+
+    public void UpdateIdentity(string displayName, bool mriTechEnabled)
+    {
+        _displayName = displayName;
+        _mriTechEnabled = mriTechEnabled;
+        _ = SendPresenceOnceAsync();
+    }
+
+    public IReadOnlyList<PeerInfo> GetOnlinePeers()
+    {
+        return _peers.Values
+            .Select(GetPeerSnapshot)
+            .Where(peer => peer is not null)
+            .Cast<PeerInfo>()
+            .OrderBy(peer => peer.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    public async Task<SendResult> SendChatAsync(ChatMessage message, IReadOnlyCollection<string> targetPeerIds)
+    {
+        var sent = 0;
+        var failed = 0;
+
+        foreach (var peerId in targetPeerIds.Distinct())
+        {
+            if (await SendToPeerAsync(peerId, message))
+            {
+                sent++;
+            }
+            else
+            {
+                failed++;
+            }
+        }
+
+        return new SendResult(sent, failed);
+    }
+
+    public Task<bool> SendAcknowledgmentAsync(AckMessage acknowledgment, string recipientPeerId)
+    {
+        return SendToPeerAsync(recipientPeerId, acknowledgment);
+    }
+
+    private void CreateEphemeralCertificate()
+    {
+        _certificateKey = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=Magnet LAN Peer",
+            _certificateKey,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
+            false));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection { new("1.3.6.1.5.5.7.3.1") },
+            false));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+
+        _certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(7));
+    }
+
+    private void StartTcpListener()
+    {
+        try
+        {
+            _listener = new TcpListener(IPAddress.Any, PreferredTcpPort);
+            _listener.Start();
+        }
+        catch (SocketException)
+        {
+            _listener = new TcpListener(IPAddress.Any, 0);
+            _listener.Start();
+        }
+
+        ListenPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
+    }
+
+    private void StartDiscoveryClient()
+    {
+        _discoveryClient = new UdpClient
+        {
+            EnableBroadcast = true,
+            MulticastLoopback = true
+        };
+
+        _discoveryClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        _discoveryClient.ExclusiveAddressUse = false;
+        _discoveryClient.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
+
+        foreach (var networkInterface in GetIPv4Interfaces())
+        {
+            try
+            {
+                var address = networkInterface.GetIPProperties().UnicastAddresses
+                    .FirstOrDefault(candidate => candidate.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
+
+                if (address is not null)
+                {
+                    _discoveryClient.JoinMulticastGroup(MulticastAddress, address);
+                }
+            }
+            catch (SocketException)
+            {
+                // Multicast is best-effort; broadcast discovery remains available.
+            }
+        }
+    }
+
+    private async Task RunAsyncSafely(Func<Task> loop)
+    {
+        try
+        {
+            await loop();
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException) when (_shutdown.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Magnet network loop ended unexpectedly: {ex}");
+        }
+    }
+
+    private async Task DiscoveryReceiveLoopAsync()
+    {
+        while (!_shutdown.IsCancellationRequested)
+        {
+            var client = _discoveryClient ?? throw new InvalidOperationException("Discovery is not started.");
+            var result = await client.ReceiveAsync().WaitAsync(_shutdown.Token);
+            HandlePresenceAnnouncement(result);
+        }
+    }
+
+    private async Task PresenceBroadcastLoopAsync()
+    {
+        using var timer = new PeriodicTimer(PresenceInterval);
+        while (await timer.WaitForNextTickAsync(_shutdown.Token))
+        {
+            await SendPresenceOnceAsync();
+        }
+    }
+
+    private async Task PeerMaintenanceLoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (await timer.WaitForNextTickAsync(_shutdown.Token))
+        {
+            var now = DateTime.UtcNow;
+            foreach (var pair in _peers)
+            {
+                var state = pair.Value;
+                bool expired;
+                lock (state.Sync)
+                {
+                    expired = now - state.LastSeenUtc > PeerTimeout;
+                }
+
+                if (expired && _peers.TryRemove(pair.Key, out _))
+                {
+                    RaiseEvent(PeerDeparted, pair.Key);
+                    if (_connections.TryRemove(pair.Key, out var connection))
+                    {
+                        connection.Dispose();
+                    }
+
+                    continue;
+                }
+
+                if (ShouldInitiateConnection(pair.Key) && ShouldRetryConnection(state, now))
+                {
+                    _ = RunAsyncSafely(() => ConnectToPeerAsync(state));
+                }
+            }
+        }
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        var listener = _listener ?? throw new InvalidOperationException("TCP listener is not started.");
+        while (!_shutdown.IsCancellationRequested)
+        {
+            var tcpClient = await listener.AcceptTcpClientAsync(_shutdown.Token);
+            _ = RunAsyncSafely(() => EstablishConnectionAsync(tcpClient, isOutgoing: false, expectedPeerId: null));
+        }
+    }
+
+    private async Task ConnectToPeerAsync(PeerState state)
+    {
+        if (Interlocked.CompareExchange(ref state.Connecting, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            PeerInfo snapshot;
+            IPEndPoint endpoint;
+            lock (state.Sync)
+            {
+                snapshot = state.Info;
+                endpoint = state.EndPoint;
+                state.LastConnectAttemptUtc = DateTime.UtcNow;
+            }
+
+            if (_connections.ContainsKey(snapshot.PeerId))
+            {
+                return;
+            }
+
+            var tcpClient = new TcpClient();
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                await tcpClient.ConnectAsync(endpoint.Address, snapshot.TcpPort, timeout.Token);
+                await EstablishConnectionAsync(tcpClient, isOutgoing: true, expectedPeerId: snapshot.PeerId);
+            }
+            catch
+            {
+                tcpClient.Dispose();
+                throw;
+            }
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+        }
+        catch
+        {
+            // Presence announcements continuously retry unavailable peers.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref state.Connecting, 0);
+        }
+    }
+
+    private async Task EstablishConnectionAsync(TcpClient tcpClient, bool isOutgoing, string? expectedPeerId)
+    {
+        if (_certificate is null)
+        {
+            throw new InvalidOperationException("The peer certificate has not been created.");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        SslStream? sslStream = null;
+        try
+        {
+            // Peer identity is intentionally ephemeral; TLS protects traffic in transit on the office LAN.
+            sslStream = new SslStream(
+                tcpClient.GetStream(),
+                leaveInnerStreamOpen: false,
+                userCertificateValidationCallback: (_, _, _, _) => true);
+
+            if (isOutgoing)
+            {
+                await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = "magnet.peer",
+                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                }, timeout.Token);
+            }
+            else
+            {
+                await sslStream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = _certificate,
+                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                    ClientCertificateRequired = false
+                }, timeout.Token);
+            }
+
+            var hello = new HelloMessage
+            {
+                PeerId = PeerId,
+                DisplayName = _displayName
+            };
+
+            await WriteFrameAsync(sslStream, JsonSerializer.SerializeToUtf8Bytes(hello, JsonOptions), timeout.Token);
+            var remoteHelloBytes = await ReadFrameAsync(sslStream, timeout.Token);
+            var remoteHello = JsonSerializer.Deserialize<HelloMessage>(remoteHelloBytes, JsonOptions);
+
+            if (remoteHello is null ||
+                string.IsNullOrWhiteSpace(remoteHello.PeerId) ||
+                remoteHello.PeerId == PeerId ||
+                (expectedPeerId is not null && !string.Equals(remoteHello.PeerId, expectedPeerId, StringComparison.Ordinal)))
+            {
+                throw new InvalidDataException("Invalid Magnet peer handshake.");
+            }
+
+            var connection = new PeerConnection(remoteHello.PeerId, tcpClient, sslStream);
+            if (!TryRegisterConnection(connection))
+            {
+                throw new InvalidDataException("A connection already exists for this Magnet peer.");
+            }
+
+            MarkPeerSeen(remoteHello.PeerId, remoteHello.DisplayName, null);
+            _ = RunAsyncSafely(() => ReceiveMessagesLoopAsync(connection));
+        }
+        catch
+        {
+            sslStream?.Dispose();
+            tcpClient.Dispose();
+            throw;
+        }
+    }
+
+    private bool TryRegisterConnection(PeerConnection connection)
+    {
+        lock (_connectionRegistrationLock)
+        {
+            if (_connections.TryGetValue(connection.PeerId, out var existing) && existing.IsConnected)
+            {
+                return false;
+            }
+
+            _connections[connection.PeerId] = connection;
+            return true;
+        }
+    }
+
+    private async Task ReceiveMessagesLoopAsync(PeerConnection connection)
+    {
+        try
+        {
+            while (!_shutdown.IsCancellationRequested && connection.IsConnected)
+            {
+                var payload = await ReadFrameAsync(connection.Stream, _shutdown.Token);
+                HandleNetworkFrame(payload);
+            }
+        }
+        finally
+        {
+            if (_connections.TryGetValue(connection.PeerId, out var current) && ReferenceEquals(current, connection))
+            {
+                _connections.TryRemove(connection.PeerId, out _);
+            }
+
+            connection.Dispose();
+        }
+    }
+
+    private void HandleNetworkFrame(byte[] payload)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            if (!document.RootElement.TryGetProperty("type", out var typeElement))
+            {
+                return;
+            }
+
+            switch (typeElement.GetString())
+            {
+                case "chat":
+                    var chat = JsonSerializer.Deserialize<ChatMessage>(payload, JsonOptions);
+                    if (chat is not null && (chat.RecipientId == "*" || chat.RecipientId == PeerId))
+                    {
+                        RaiseEvent(ChatReceived, chat);
+                    }
+                    break;
+                case "ack":
+                    var acknowledgment = JsonSerializer.Deserialize<AckMessage>(payload, JsonOptions);
+                    if (acknowledgment is not null)
+                    {
+                        RaiseEvent(AcknowledgmentReceived, acknowledgment);
+                    }
+                    break;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
+    private async Task<bool> SendToPeerAsync<T>(string peerId, T message)
+    {
+        if (!_connections.TryGetValue(peerId, out var connection) || !connection.IsConnected)
+        {
+            return false;
+        }
+
+        try
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
+            await connection.SendAsync(payload, _shutdown.Token);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void HandlePresenceAnnouncement(UdpReceiveResult result)
+    {
+        PresenceAnnouncement? announcement;
+        try
+        {
+            announcement = JsonSerializer.Deserialize<PresenceAnnouncement>(result.Buffer, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (announcement is null ||
+            announcement.Protocol != "Magnet/1" ||
+            string.IsNullOrWhiteSpace(announcement.PeerId) ||
+            string.IsNullOrWhiteSpace(announcement.DisplayName) ||
+            announcement.PeerId == PeerId ||
+            announcement.TcpPort <= 0)
+        {
+            return;
+        }
+
+        var endpoint = new IPEndPoint(result.RemoteEndPoint.Address, announcement.TcpPort);
+        var info = new PeerInfo
+        {
+            PeerId = announcement.PeerId,
+            DisplayName = announcement.DisplayName,
+            TcpPort = announcement.TcpPort,
+            EndPoint = endpoint,
+            MriTechEnabled = announcement.MriTechEnabled
+        };
+
+        var isNew = false;
+        var changed = false;
+        var state = _peers.GetOrAdd(announcement.PeerId, _ =>
+        {
+            isNew = true;
+            return new PeerState(info, endpoint);
+        });
+
+        lock (state.Sync)
+        {
+            changed = !isNew &&
+                      (!string.Equals(state.Info.DisplayName, info.DisplayName, StringComparison.Ordinal) ||
+                       state.Info.TcpPort != info.TcpPort ||
+                       !Equals(state.EndPoint.Address, endpoint.Address));
+            state.Info = info;
+            state.EndPoint = endpoint;
+            state.LastSeenUtc = DateTime.UtcNow;
+        }
+
+        if (isNew)
+        {
+            RaiseEvent(PeerDiscovered, info);
+        }
+        else if (changed)
+        {
+            RaiseEvent(PeerChanged, info);
+        }
+
+        if (ShouldInitiateConnection(info.PeerId) && ShouldRetryConnection(state, DateTime.UtcNow))
+        {
+            _ = RunAsyncSafely(() => ConnectToPeerAsync(state));
+        }
+    }
+
+    private void MarkPeerSeen(string peerId, string displayName, IPEndPoint? endpoint)
+    {
+        if (!_peers.TryGetValue(peerId, out var state))
+        {
+            return;
+        }
+
+        lock (state.Sync)
+        {
+            state.LastSeenUtc = DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(displayName) && state.Info.DisplayName != displayName)
+            {
+                state.Info = new PeerInfo
+                {
+                    PeerId = state.Info.PeerId,
+                    DisplayName = displayName,
+                    TcpPort = state.Info.TcpPort,
+                    EndPoint = state.Info.EndPoint,
+                    MriTechEnabled = state.Info.MriTechEnabled
+                };
+            }
+        }
+    }
+
+    private bool ShouldInitiateConnection(string remotePeerId)
+    {
+        return string.CompareOrdinal(PeerId, remotePeerId) < 0;
+    }
+
+    private static bool ShouldRetryConnection(PeerState state, DateTime now)
+    {
+        lock (state.Sync)
+        {
+            return now - state.LastConnectAttemptUtc >= ConnectRetryInterval;
+        }
+    }
+
+    private static PeerInfo? GetPeerSnapshot(PeerState state)
+    {
+        lock (state.Sync)
+        {
+            return state.Info;
+        }
+    }
+
+    private async Task SendPresenceOnceAsync()
+    {
+        if (_discoveryClient is null || ListenPort <= 0)
+        {
+            return;
+        }
+
+        var announcement = new PresenceAnnouncement
+        {
+            PeerId = PeerId,
+            DisplayName = _displayName,
+            TcpPort = ListenPort,
+            MriTechEnabled = _mriTechEnabled,
+            TimestampUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        };
+
+        var payload = JsonSerializer.SerializeToUtf8Bytes(announcement, JsonOptions);
+        foreach (var endpoint in GetDiscoveryEndpoints())
+        {
+            try
+            {
+                await _discoveryClient.SendAsync(payload, payload.Length, endpoint);
+            }
+            catch (SocketException)
+            {
+            }
+            catch (ObjectDisposedException) when (_shutdown.IsCancellationRequested)
+            {
+            }
+        }
+    }
+
+    private static List<IPEndPoint> GetDiscoveryEndpoints()
+    {
+        var endpoints = new List<IPEndPoint>
+        {
+            new(IPAddress.Broadcast, DiscoveryPort),
+            new(MulticastAddress, DiscoveryPort)
+        };
+
+        var seen = new HashSet<string>(endpoints.Select(endpoint => endpoint.Address.ToString()));
+        foreach (var networkInterface in GetIPv4Interfaces())
+        {
+            foreach (var unicast in networkInterface.GetIPProperties().UnicastAddresses)
+            {
+                if (unicast.Address.AddressFamily != AddressFamily.InterNetwork || unicast.IPv4Mask is null)
+                {
+                    continue;
+                }
+
+                var broadcast = GetBroadcastAddress(unicast.Address, unicast.IPv4Mask);
+                if (broadcast is not null && seen.Add(broadcast.ToString()))
+                {
+                    endpoints.Add(new IPEndPoint(broadcast, DiscoveryPort));
+                }
+            }
+        }
+
+        return endpoints;
+    }
+
+    private static IEnumerable<NetworkInterface> GetIPv4Interfaces()
+    {
+        return NetworkInterface.GetAllNetworkInterfaces()
+            .Where(networkInterface => networkInterface.OperationalStatus == OperationalStatus.Up &&
+                                       networkInterface.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                                       networkInterface.Supports(NetworkInterfaceComponent.IPv4));
+    }
+
+    private static IPAddress? GetBroadcastAddress(IPAddress address, IPAddress mask)
+    {
+        var addressBytes = address.GetAddressBytes();
+        var maskBytes = mask.GetAddressBytes();
+        if (addressBytes.Length != 4 || maskBytes.Length != 4)
+        {
+            return null;
+        }
+
+        var broadcastBytes = new byte[4];
+        for (var index = 0; index < 4; index++)
+        {
+            broadcastBytes[index] = (byte)((addressBytes[index] & maskBytes[index]) | ~maskBytes[index]);
+        }
+
+        return new IPAddress(broadcastBytes);
+    }
+
+    private static async Task WriteFrameAsync(Stream stream, byte[] payload, CancellationToken cancellationToken)
+    {
+        if (payload.Length > 256 * 1024)
+        {
+            throw new InvalidOperationException("Message exceeds the maximum frame size.");
+        }
+
+        var length = IPAddress.HostToNetworkOrder(payload.Length);
+        var lengthBytes = BitConverter.GetBytes(length);
+        await stream.WriteAsync(lengthBytes, cancellationToken);
+        await stream.WriteAsync(payload, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    private static async Task<byte[]> ReadFrameAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var lengthBytes = await ReadExactlyAsync(stream, 4, cancellationToken);
+        var length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(lengthBytes));
+        if (length <= 0 || length > 256 * 1024)
+        {
+            throw new InvalidDataException("Invalid Magnet frame length.");
+        }
+
+        return await ReadExactlyAsync(stream, length, cancellationToken);
+    }
+
+    private static async Task<byte[]> ReadExactlyAsync(Stream stream, int length, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[length];
+        var offset = 0;
+        while (offset < length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(offset, length - offset), cancellationToken);
+            if (read == 0)
+            {
+                throw new EndOfStreamException();
+            }
+
+            offset += read;
+        }
+
+        return buffer;
+    }
+
+    private void RaiseEvent<T>(EventHandler<T>? handler, T args)
+    {
+        if (handler is null)
+        {
+            return;
+        }
+
+        if (_uiContext is null)
+        {
+            handler(this, args);
+            return;
+        }
+
+        _uiContext.Post(_ => handler(this, args), null);
+    }
+
+    public void Dispose()
+    {
+        _shutdown.Cancel();
+        _discoveryClient?.Dispose();
+        _listener?.Stop();
+
+        foreach (var connection in _connections.Values)
+        {
+            connection.Dispose();
+        }
+
+        _connections.Clear();
+        _certificate?.Dispose();
+        _certificateKey?.Dispose();
+        _shutdown.Dispose();
+    }
+
+    private sealed class PeerState
+    {
+        public PeerState(PeerInfo info, IPEndPoint endPoint)
+        {
+            Info = info;
+            EndPoint = endPoint;
+            LastSeenUtc = DateTime.UtcNow;
+        }
+
+        public object Sync { get; } = new();
+        public PeerInfo Info { get; set; }
+        public IPEndPoint EndPoint { get; set; }
+        public DateTime LastSeenUtc { get; set; }
+        public DateTime LastConnectAttemptUtc { get; set; } = DateTime.MinValue;
+        public int Connecting;
+    }
+
+    private sealed class PeerConnection : IDisposable
+    {
+        private readonly SemaphoreSlim _writeLock = new(1, 1);
+        private bool _disposed;
+
+        public PeerConnection(string peerId, TcpClient client, SslStream stream)
+        {
+            PeerId = peerId;
+            Client = client;
+            Stream = stream;
+        }
+
+        public string PeerId { get; }
+        public TcpClient Client { get; }
+        public SslStream Stream { get; }
+        public bool IsConnected => !_disposed && Client.Connected;
+
+        public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)
+        {
+            await _writeLock.WaitAsync(cancellationToken);
+            try
+            {
+                await WriteFrameAsync(Stream, payload, cancellationToken);
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            try { Stream.Dispose(); } catch { }
+            try { Client.Dispose(); } catch { }
+            _writeLock.Dispose();
+        }
+    }
+}
+
+public readonly record struct SendResult(int Sent, int Failed);

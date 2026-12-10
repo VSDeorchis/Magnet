@@ -1,2 +1,110 @@
 # Magnet
-MRI Appointment Gateway &amp; Network Exchange Tool
+
+**MRI Appointment Gateway & Network Exchange Tool**
+
+Magnet is a serverless, LAN-only office messaging app for Windows. It is inspired by AOL Instant Messenger: a compact always-on-top window with a user roster, presence lights, scrolling messages, emoji insertion, and MRI workflow shortcuts.
+
+## What it does
+
+- Discovers other Magnet users on the local office network without a server
+- Shows each detected user with an online/offline status light
+- Supports messages to **Everyone** or to one selected user
+- Encrypts chat traffic on the network using TLS 1.2/1.3
+- Shows date and time with every message
+- Includes an emoji picker; image/file transfer is intentionally not included
+- Keeps messages only in memory: closing Magnet permanently discards the conversation
+- Starts with an empty message area every time
+- Optional MRI Tech shortcuts:
+  - **Ready for next patient** — prominent amber alert requiring recipient acknowledgment
+  - **In magnet**
+  - **Scan complete**
+- Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
+
+## Running the portable app
+
+1. Copy `Magnet.exe` to each Windows workstation.
+2. Double-click `Magnet.exe`; no installer, server, or separate .NET runtime is required.
+3. If Windows Firewall prompts for access, allow Magnet on **Private networks**.
+4. Open the gear menu → **Preferences** and enter the display name coworkers should see.
+5. Keep all workstations on the same office LAN/broadcast domain. Magnet currently uses IPv4 broadcast and multicast discovery.
+
+When no other clients are reachable, the roster reports **“No other users detected online.”**
+
+## Compiling Magnet
+
+Only the build machine needs the .NET SDK; office workstations do **not** need .NET installed.
+
+### Automated build
+
+From a PowerShell prompt in the repository:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-portable.ps1
+```
+
+The script uses an installed .NET 8 SDK when available, otherwise downloads a private SDK copy into the ignored `.dotnet` folder. Output is written to:
+
+```text
+publish\win-x64\Magnet.exe
+```
+
+### Manual build
+
+Install the .NET 8 SDK, then run:
+
+```powershell
+dotnet publish .\src\Magnet\Magnet.csproj `
+  --configuration Release `
+  --runtime win-x64 `
+  --self-contained true `
+  --output .\publish\win-x64 `
+  -p:PublishSingleFile=true `
+  -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true `
+  -p:UseAppHost=true
+```
+
+## Network design
+
+- UDP port **47474**: presence announcements by IPv4 broadcast and multicast
+- TCP port **47475**: preferred peer messaging port; if already occupied, Magnet chooses another local port and advertises it in presence announcements
+- Peers connect directly to one another; there is no central message server
+- Chat frames are transmitted only after a TLS session is established
+- TLS certificates are ephemeral, self-signed, generated at startup, and never written to disk
+- Presence announcements contain only the display name, ephemeral peer ID, port, and feature flag—not message content
+
+## Privacy and HIPAA-aligned behavior
+
+Magnet implements these technical safeguards:
+
+- LAN-only peer-to-peer communication; no cloud service or internet dependency
+- TLS encryption for chat messages in transit
+- No message database, log file, export, cache, or disk persistence
+- Message memory is discarded when the window closes or the workstation/process stops
+- Only preferences are saved, at `%APPDATA%\Magnet\preferences.json`
+
+Important limits:
+
+- This software alone cannot make an office HIPAA compliant. HIPAA compliance also requires workstation access controls, operating-system patching, physical/network security, workforce policies, risk analysis, and operational procedures.
+- Anyone using Magnet can choose their own display name. Treat the roster as a convenience, not a strong identity system.
+- TLS uses ephemeral peer certificates without an out-of-band identity verification step. This is appropriate for a controlled office LAN but is not protection against a sophisticated active attacker already on that network.
+- Magnet cannot prevent screenshots, photographs, copying text, or a recipient repeating a message verbally.
+
+## Development validation
+
+Run the two-peer local network smoke test with:
+
+```powershell
+dotnet run --project .\tests\Magnet.NetworkSmoke\Magnet.NetworkSmoke.csproj
+```
+
+It starts two in-process peers, verifies LAN discovery, sends an encrypted “Ready for next patient” direct message, and verifies the acknowledgment path.
+
+## Project layout
+
+```text
+src/Magnet/                 WPF application
+tests/Magnet.NetworkSmoke/  local two-peer networking smoke test
+build-portable.ps1          one-command self-contained executable build
+publish/                    generated output (not committed)
+```
