@@ -107,6 +107,7 @@
                                         <DataTemplate>
                                             <Button Margin="0,0,7,0"
                                                     Cursor="Hand"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                     Command="{Binding DataContext.SelectRecipientCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}">
                                                 <Button.Template>
