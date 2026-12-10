@@ -128,7 +128,7 @@ public sealed class ChatMessageModel : ObservableObject
     {
         var etaMinutes = message.EtaMinutes.GetValueOrDefault();
         var etaEndsAt = etaMinutes >= 1 && etaMinutes <= 480
-            ? message.SentAt.AddMinutes(etaMinutes)
+            ? DateTimeOffset.Now.AddMinutes(etaMinutes)
             : (DateTimeOffset?)null;
 
         return new ChatMessageModel

@@ -151,7 +151,7 @@ try
 
     Console.WriteLine("PASS: scan ETA metadata delivered");
 
-    var countdownOrigin = DateTimeOffset.Now.AddSeconds(-95);
+    var countdownWindowStart = DateTimeOffset.Now.AddMinutes(2);
     var countdownModel = ChatMessageModel.FromNetwork(
         new ChatMessage
         {
@@ -161,15 +161,18 @@ try
             Body = "Countdown origin probe",
             Kind = "scanEta",
             EtaMinutes = 2,
-            SentAt = countdownOrigin
+            SentAt = DateTimeOffset.MaxValue
         },
         isMine: false);
-    if (countdownModel.EtaEndsAt != countdownOrigin.AddMinutes(2))
+    var countdownWindowEnd = DateTimeOffset.Now.AddMinutes(2);
+    if (countdownModel.EtaEndsAt is null ||
+        countdownModel.EtaEndsAt < countdownWindowStart.AddSeconds(-1) ||
+        countdownModel.EtaEndsAt > countdownWindowEnd.AddSeconds(1))
     {
-        throw new InvalidOperationException("Scan ETA countdowns do not use the original send time.");
+        throw new InvalidOperationException("Scan ETA countdowns do not use recipient-local time safely.");
     }
 
-    Console.WriteLine("PASS: scan ETA countdowns use the original send time");
+    Console.WriteLine("PASS: scan ETA countdowns use recipient-local time safely");
 
     var forgedChat = new ChatMessage
     {
