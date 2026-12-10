@@ -151,6 +151,26 @@ try
 
     Console.WriteLine("PASS: scan ETA metadata delivered");
 
+    var countdownOrigin = DateTimeOffset.Now.AddSeconds(-95);
+    var countdownModel = ChatMessageModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = alice.PeerId,
+            SenderName = "Alice MRI",
+            RecipientId = bob.PeerId,
+            Body = "Countdown origin probe",
+            Kind = "scanEta",
+            EtaMinutes = 2,
+            SentAt = countdownOrigin
+        },
+        isMine: false);
+    if (countdownModel.EtaEndsAt != countdownOrigin.AddMinutes(2))
+    {
+        throw new InvalidOperationException("Scan ETA countdowns do not use the original send time.");
+    }
+
+    Console.WriteLine("PASS: scan ETA countdowns use the original send time");
+
     var forgedChat = new ChatMessage
     {
         SenderId = "mallory-forged-id",
