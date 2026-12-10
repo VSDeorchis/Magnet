@@ -29,12 +29,14 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan LocalNetworkRefreshInterval = TimeSpan.FromSeconds(30);
     private const int MaxPeerConnections = 32;
     private const int MaxDiscoveredPeers = 64;
+    private const int MaxDiscoveredPeersPerAddress = 8;
     private const int MaxHandshakesPerAddress = 4;
 
     private readonly SynchronizationContext? _uiContext;
     private readonly ConcurrentDictionary<string, PeerState> _peers = new();
     private readonly ConcurrentDictionary<string, PeerConnection> _connections = new();
     private readonly object _connectionRegistrationLock = new();
+    private readonly object _peerAdmissionLock = new();
     private readonly object _handshakeTrackingLock = new();
     private readonly Dictionary<IPAddress, int> _handshakesByAddress = new();
     private readonly CancellationTokenSource _shutdown = new();
@@ -628,6 +630,8 @@ public sealed class NetworkService : IDisposable
             announcement.Protocol != "Magnet/3" ||
             string.IsNullOrWhiteSpace(announcement.PeerId) ||
             string.IsNullOrWhiteSpace(announcement.DisplayName) ||
+            string.IsNullOrWhiteSpace(announcement.DeviceName) ||
+            announcement.DeviceName.Length > 128 ||
             announcement.PeerId == PeerId ||
             announcement.TcpPort <= 0 ||
             announcement.TcpPort > IPEndPoint.MaxPort)
@@ -640,23 +644,42 @@ public sealed class NetworkService : IDisposable
         {
             PeerId = announcement.PeerId,
             DisplayName = announcement.DisplayName,
+            DeviceName = announcement.DeviceName,
             TcpPort = announcement.TcpPort,
             EndPoint = endpoint,
             MriTechEnabled = announcement.MriTechEnabled
         };
 
-        if (!_peers.ContainsKey(announcement.PeerId) && _peers.Count >= MaxDiscoveredPeers)
-        {
-            return;
-        }
-
         var isNew = false;
         var changed = false;
-        var state = _peers.GetOrAdd(announcement.PeerId, _ =>
+        PeerState state;
+        lock (_peerAdmissionLock)
         {
-            isNew = true;
-            return new PeerState(info, endpoint);
-        });
+            if (_peers.TryGetValue(announcement.PeerId, out var existingState))
+            {
+                state = existingState;
+            }
+            else
+            {
+                if (_peers.Count >= MaxDiscoveredPeers ||
+                    _peers.Values.Count(IsPeerAtAddress) >= MaxDiscoveredPeersPerAddress)
+                {
+                    return;
+                }
+
+                state = new PeerState(info, endpoint);
+                _peers[announcement.PeerId] = state;
+                isNew = true;
+            }
+        }
+
+        bool IsPeerAtAddress(PeerState peerState)
+        {
+            lock (peerState.Sync)
+            {
+                return Equals(peerState.EndPoint.Address, endpoint.Address);
+            }
+        }
 
         lock (state.Sync)
         {
@@ -700,6 +723,7 @@ public sealed class NetworkService : IDisposable
                 {
                     PeerId = state.Info.PeerId,
                     DisplayName = displayName,
+                    DeviceName = state.Info.DeviceName,
                     TcpPort = state.Info.TcpPort,
                     EndPoint = state.Info.EndPoint,
                     MriTechEnabled = state.Info.MriTechEnabled
@@ -740,6 +764,7 @@ public sealed class NetworkService : IDisposable
         {
             PeerId = PeerId,
             DisplayName = _displayName,
+            DeviceName = _deviceIdentity.DeviceName,
             TcpPort = ListenPort,
             MriTechEnabled = _mriTechEnabled,
             TimestampUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
