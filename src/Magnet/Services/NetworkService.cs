@@ -26,6 +26,7 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan ConnectRetryInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan UnknownConnectionGrace = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LocalNetworkRefreshInterval = TimeSpan.FromSeconds(30);
     private const int MaxPeerConnections = 32;
     private const int MaxDiscoveredPeers = 64;
     private const int MaxHandshakesPerAddress = 4;
@@ -41,7 +42,9 @@ public sealed class NetworkService : IDisposable
 
     private readonly DeviceIdentity _deviceIdentity;
     private readonly DeviceTrustStore _deviceTrustStore;
-    private readonly List<(byte[] Address, byte[] Mask)> _localNetworks = GetLocalIPv4Networks();
+    private readonly object _localNetworksLock = new();
+    private List<(byte[] Address, byte[] Mask)> _localNetworks = GetLocalIPv4Networks();
+    private DateTime _localNetworksRefreshedUtc = DateTime.UtcNow;
 
     private UdpClient? _discoveryClient;
     private TcpListener? _listener;
@@ -790,7 +793,7 @@ public sealed class NetworkService : IDisposable
         }
 
         var candidateBytes = address.GetAddressBytes();
-        foreach (var network in _localNetworks)
+        foreach (var network in GetCurrentLocalNetworks())
         {
             if (candidateBytes.Length != network.Address.Length || candidateBytes.Length != network.Mask.Length)
             {
@@ -814,6 +817,20 @@ public sealed class NetworkService : IDisposable
         }
 
         return false;
+    }
+
+    private List<(byte[] Address, byte[] Mask)> GetCurrentLocalNetworks()
+    {
+        lock (_localNetworksLock)
+        {
+            if (DateTime.UtcNow - _localNetworksRefreshedUtc >= LocalNetworkRefreshInterval)
+            {
+                _localNetworks = GetLocalIPv4Networks();
+                _localNetworksRefreshedUtc = DateTime.UtcNow;
+            }
+
+            return _localNetworks;
+        }
     }
 
     private static List<(byte[] Address, byte[] Mask)> GetLocalIPv4Networks()
