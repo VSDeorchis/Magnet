@@ -326,7 +326,17 @@ public sealed class MainViewModel : ObservableObject
         {
             if (Roster.Count(item => !item.IsEveryone) >= MaxTrackedPeers)
             {
-                return;
+                var departedPeer = Roster.FirstOrDefault(item => !item.IsEveryone && !item.IsOnline);
+                if (departedPeer is null)
+                {
+                    return;
+                }
+
+                Roster.Remove(departedPeer);
+                if (ReferenceEquals(departedPeer, _selectedRecipient))
+                {
+                    SelectRecipient(Roster.First(item => item.IsEveryone));
+                }
             }
 
             var item = new RosterItem(peer.DisplayName)
