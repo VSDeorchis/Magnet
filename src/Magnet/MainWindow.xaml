@@ -369,7 +369,7 @@
                              BorderBrush="#CBD5E1"
                              BorderThickness="1"
                              FontSize="13"
-                             KeyDown="MessageInput_KeyDown">
+                             PreviewKeyDown="MessageInput_KeyDown">
                         <TextBox.Resources>
                             <Style TargetType="Border">
                                 <Setter Property="CornerRadius" Value="10"/>
