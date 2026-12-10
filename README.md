@@ -28,7 +28,8 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 2. Double-click `Magnet.exe`; no installer, server, or separate .NET runtime is required.
 3. If Windows Firewall prompts for access, allow Magnet on **Private networks**.
 4. On first launch, enter the display name coworkers should see when prompted. Magnet saves it on that machine and does not ask again; it can be changed later in Preferences.
-5. Keep all workstations on the same office LAN/broadcast domain. Magnet currently uses IPv4 broadcast and multicast discovery.
+5. Run one copy per Windows session. Launching Magnet again activates the existing window instead of opening a duplicate.
+6. Keep all workstations on the same office LAN/broadcast domain. Magnet currently uses IPv4 broadcast and multicast discovery.
 
 When no other clients are reachable, the roster reports **“No other users detected online.”**
 
