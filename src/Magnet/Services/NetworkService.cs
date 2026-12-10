@@ -28,11 +28,14 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
     private const int MaxPeerConnections = 32;
     private const int MaxDiscoveredPeers = 64;
+    private const int MaxHandshakesPerAddress = 4;
 
     private readonly SynchronizationContext? _uiContext;
     private readonly ConcurrentDictionary<string, PeerState> _peers = new();
     private readonly ConcurrentDictionary<string, PeerConnection> _connections = new();
     private readonly object _connectionRegistrationLock = new();
+    private readonly object _handshakeTrackingLock = new();
+    private readonly Dictionary<IPAddress, int> _handshakesByAddress = new();
     private readonly CancellationTokenSource _shutdown = new();
     private readonly SemaphoreSlim _handshakeSlots = new(16, 16);
 
@@ -312,7 +315,24 @@ public sealed class NetworkService : IDisposable
         while (!_shutdown.IsCancellationRequested)
         {
             var tcpClient = await listener.AcceptTcpClientAsync(_shutdown.Token);
-            await _handshakeSlots.WaitAsync(_shutdown.Token);
+            var remoteAddress = (tcpClient.Client.RemoteEndPoint as IPEndPoint)?.Address;
+            if (remoteAddress is null || !TryTrackHandshake(remoteAddress))
+            {
+                tcpClient.Dispose();
+                continue;
+            }
+
+            try
+            {
+                await _handshakeSlots.WaitAsync(_shutdown.Token);
+            }
+            catch
+            {
+                UntrackHandshake(remoteAddress);
+                tcpClient.Dispose();
+                throw;
+            }
+
             _ = RunAsyncSafely(async () =>
             {
                 try
@@ -322,8 +342,40 @@ public sealed class NetworkService : IDisposable
                 finally
                 {
                     _handshakeSlots.Release();
+                    UntrackHandshake(remoteAddress);
                 }
             });
+        }
+    }
+
+    private bool TryTrackHandshake(IPAddress address)
+    {
+        lock (_handshakeTrackingLock)
+        {
+            var count = _handshakesByAddress.GetValueOrDefault(address);
+            if (count >= MaxHandshakesPerAddress)
+            {
+                return false;
+            }
+
+            _handshakesByAddress[address] = count + 1;
+            return true;
+        }
+    }
+
+    private void UntrackHandshake(IPAddress address)
+    {
+        lock (_handshakeTrackingLock)
+        {
+            var count = _handshakesByAddress.GetValueOrDefault(address);
+            if (count <= 1)
+            {
+                _handshakesByAddress.Remove(address);
+            }
+            else
+            {
+                _handshakesByAddress[address] = count - 1;
+            }
         }
     }
 
