@@ -153,7 +153,7 @@ public sealed class ChatMessageModel : ConversationEntryModel
     public static ChatMessageModel FromNetwork(ChatMessage message, bool isMine)
     {
         var etaMinutes = message.EtaMinutes.GetValueOrDefault();
-        var etaEndsAt = etaMinutes >= 1 && etaMinutes <= 480
+        var etaEndsAt = message.Kind == "scanEta" && etaMinutes >= 1 && etaMinutes <= 480
             ? DateTimeOffset.Now.AddMinutes(etaMinutes)
             : (DateTimeOffset?)null;
 

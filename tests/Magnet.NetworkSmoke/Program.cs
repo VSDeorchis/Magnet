@@ -175,6 +175,25 @@ try
 
     Console.WriteLine("PASS: scan ETA countdowns use recipient-local time safely");
 
+    var ordinaryMessageWithEtaMetadata = ChatMessageModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = alice.PeerId,
+            SenderName = "Alice MRI",
+            RecipientId = bob.PeerId,
+            Body = "Ordinary chat carrying unexpected ETA metadata",
+            Kind = "normal",
+            EtaMinutes = 2,
+            SentAt = DateTimeOffset.Now
+        },
+        isMine: false);
+    if (ordinaryMessageWithEtaMetadata.EtaEndsAt is not null)
+    {
+        throw new InvalidOperationException("Ordinary chat metadata must not create scan countdowns.");
+    }
+
+    Console.WriteLine("PASS: ordinary chat cannot create scan countdowns");
+
     var forgedChat = new ChatMessage
     {
         SenderId = "mallory-forged-id",
