@@ -19,7 +19,7 @@ public partial class MainWindow : Window
         var preferences = PreferencesStore.Load();
         if (string.IsNullOrWhiteSpace(preferences.DisplayName))
         {
-            preferences.DisplayName = Environment.UserName;
+            preferences.DisplayName = UserPreferences.DefaultDisplayName;
         }
 
         _network = new NetworkService(SynchronizationContext.Current, preferences.DisplayName, preferences.ShowMriTechFeatures);

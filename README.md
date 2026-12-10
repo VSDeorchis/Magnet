@@ -73,7 +73,7 @@ dotnet publish .\src\Magnet\Magnet.csproj `
 - Each workstation silently creates a persistent ECDSA device key in the Windows user key store on first launch; no user login or password is required
 - TLS certificates are self-signed from that device key and regenerated at startup; the stable public-key fingerprint identifies the device
 - Devices authenticate each other with mutual TLS. Magnet uses automatic trust-on-first-use and stores trusted device fingerprints in `%APPDATA%\Magnet\trusted-devices.json`
-- Presence announcements contain only the display name, ephemeral peer ID, port, and feature flag—not message content
+- Presence announcements contain only the display name, pseudonymous device-key fingerprint, ephemeral peer ID, port, and feature flag—not message content or Windows account names
 
 ## Privacy and HIPAA-aligned behavior
 
@@ -89,7 +89,7 @@ Important limits:
 
 - This software alone cannot make an office HIPAA compliant. HIPAA compliance also requires workstation access controls, operating-system patching, physical/network security, workforce policies, risk analysis, and operational procedures.
 - Anyone using Magnet can choose their own display name. Treat the roster as a convenience, not a strong identity system.
-- Automatic trust-on-first-use does not require approval clicks, but it cannot protect against an unauthorized device that is already active during the very first contact. It does prevent that device name from later being reused with a different key.
+- Automatic trust-on-first-use does not require approval clicks, but it cannot protect against an unauthorized device that is already active during the very first contact. It does prevent a trusted device name from later being reused with a different key.
 - Magnet cannot prevent screenshots, photographs, copying text, or a recipient repeating a message verbally.
 
 ## Development validation

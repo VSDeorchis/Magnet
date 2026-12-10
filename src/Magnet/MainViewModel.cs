@@ -174,7 +174,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(preferences.DisplayName))
         {
-            preferences.DisplayName = Environment.UserName;
+            preferences.DisplayName = UserPreferences.DefaultDisplayName;
         }
 
         _preferences = preferences;
