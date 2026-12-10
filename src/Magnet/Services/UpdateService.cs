@@ -100,10 +100,12 @@ public sealed class UpdateService : IDisposable
                 return;
             }
 
+            var previousStagedExecutable = state.StagedExecutablePath;
             var stagedExecutable = await DownloadVerifiedReleaseAsync(release, latestVersion, cancellationToken);
             state.StagedVersion = formattedVersion;
             state.StagedExecutablePath = stagedExecutable;
             SaveState(state);
+            DeleteSupersededStagedExecutable(previousStagedExecutable, stagedExecutable);
             Announce(formattedVersion);
         }
         finally
@@ -406,6 +408,27 @@ if (-not $copied) {
 
 Start-Process -FilePath $target -WorkingDirectory $targetDirectory
 """;
+    }
+
+    private static void DeleteSupersededStagedExecutable(string? previousPath, string currentPath)
+    {
+        if (string.IsNullOrWhiteSpace(previousPath) ||
+            string.Equals(previousPath, currentPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(previousPath))
+            {
+                File.Delete(previousPath);
+            }
+        }
+        catch
+        {
+            // A locked superseded download can be removed by a later update cycle.
+        }
     }
 
     private void RemoveInstalledStagedUpdate()

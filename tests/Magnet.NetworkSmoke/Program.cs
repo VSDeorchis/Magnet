@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -359,11 +360,21 @@ try
     {
         var updateBytes = Encoding.UTF8.GetBytes("test magnet update payload");
         var updateHash = Convert.ToHexString(SHA256.HashData(updateBytes));
+        var updateStatePath = Path.Combine(updateTestRoot, "update-state.json");
+        var updateDirectory = Path.Combine(updateTestRoot, "updates");
+        Directory.CreateDirectory(updateDirectory);
+        var supersededUpdatePath = Path.Combine(updateDirectory, "Magnet-9.9.8.exe");
+        File.WriteAllBytes(supersededUpdatePath, Encoding.UTF8.GetBytes("superseded update payload"));
+        File.WriteAllText(updateStatePath, JsonSerializer.Serialize(new
+        {
+            StagedVersion = "9.9.8",
+            StagedExecutablePath = supersededUpdatePath
+        }));
         using var updateHandler = new FakeUpdateReleaseHandler(updateBytes, updateHash);
         using var updateService = new UpdateService(
             new Version(0, 1, 0),
-            Path.Combine(updateTestRoot, "update-state.json"),
-            Path.Combine(updateTestRoot, "updates"),
+            updateStatePath,
+            updateDirectory,
             updateHandler);
         UpdateReadyEventArgs? readyEvent = null;
         updateService.UpdateReady += (_, args) => readyEvent = args;
@@ -374,6 +385,7 @@ try
             : [];
         if (readyEvent?.Version != "9.9.9" ||
             stagedFiles.Length != 1 ||
+            File.Exists(supersededUpdatePath) ||
             !File.ReadAllBytes(stagedFiles[0]).SequenceEqual(updateBytes) ||
             Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(stagedFiles[0]))) != updateHash)
         {
