@@ -361,14 +361,27 @@ while (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
     Start-Sleep -Milliseconds 500
 }
 
+$newTarget = "$target.new"
+$backupTarget = "$target.backup"
 $copied = $false
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
     try {
-        Copy-Item -LiteralPath $source -Destination $target -Force
+        if (Test-Path -LiteralPath $newTarget) {
+            Remove-Item -LiteralPath $newTarget -Force
+        }
+
+        Copy-Item -LiteralPath $source -Destination $newTarget -Force
+        Copy-Item -LiteralPath $target -Destination $backupTarget -Force
+        Move-Item -LiteralPath $newTarget -Destination $target -Force
+        Remove-Item -LiteralPath $backupTarget -Force
         $copied = $true
         break
     }
     catch {
+        if ((-not (Test-Path -LiteralPath $target)) -and (Test-Path -LiteralPath $backupTarget)) {
+            Copy-Item -LiteralPath $backupTarget -Destination $target -Force
+        }
+
         Start-Sleep -Milliseconds 500
     }
 }
