@@ -167,6 +167,11 @@ public sealed class MainViewModel : ObservableObject
 
     private static bool ShouldSupersedeEta(ChatMessageModel newer, ChatMessageModel existing)
     {
+        if (!string.Equals(newer.SenderId, existing.SenderId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         if (!newer.IsMine || !existing.IsMine)
         {
             return true;

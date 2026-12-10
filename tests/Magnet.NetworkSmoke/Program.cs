@@ -435,6 +435,22 @@ try
             isMine: true);
     }
 
+    ChatMessageModel CreateInboundEta(string senderId)
+    {
+        return ChatMessageModel.FromNetwork(
+            new ChatMessage
+            {
+                SenderId = senderId,
+                SenderName = "Other MRI Tech",
+                RecipientId = "*",
+                Body = "Other scan ETA",
+                Kind = "scanEta",
+                EtaMinutes = 5,
+                SentAt = DateTimeOffset.Now
+            },
+            isMine: false);
+    }
+
     var firstEta = CreateEta("*");
     var secondEta = CreateEta("*");
 
@@ -481,6 +497,22 @@ try
         replacementBroadcast.IsEtaSuperseded)
     {
         throw new InvalidOperationException("A broadcast ETA did not supersede all prior outbound countdowns.");
+    }
+
+    var otherTechFirstEta = CreateInboundEta("other-tech");
+    viewModel.AddMessage(otherTechFirstEta);
+    if (replacementBroadcast.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("Another technologist's ETA must not supersede the local countdown.");
+    }
+
+    var otherTechSecondEta = CreateInboundEta("other-tech");
+    viewModel.AddMessage(otherTechSecondEta);
+    if (!otherTechFirstEta.IsEtaSuperseded ||
+        otherTechSecondEta.IsEtaSuperseded ||
+        replacementBroadcast.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A newer ETA should supersede only prior ETAs from the same sender.");
     }
 
     Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
