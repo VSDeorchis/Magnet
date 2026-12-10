@@ -199,6 +199,8 @@ public sealed class AppBarDock : IDisposable
             {
                 _isApplyingBounds = false;
             }
+
+            _hasRestoreBounds = false;
         }
     }
 
