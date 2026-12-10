@@ -31,6 +31,7 @@ public sealed class NetworkService : IDisposable
     private const int MaxDiscoveredPeers = 64;
     private const int MaxDiscoveredPeersPerAddress = 8;
     private const int MaxHandshakesPerAddress = 4;
+    private const int MaxFramesPerPeerPerSecond = 20;
 
     private readonly SynchronizationContext? _uiContext;
     private readonly ConcurrentDictionary<string, PeerState> _peers = new();
@@ -543,6 +544,12 @@ public sealed class NetworkService : IDisposable
             while (!_shutdown.IsCancellationRequested && connection.IsConnected)
             {
                 var payload = await ReadFrameAsync(connection.Stream, _shutdown.Token);
+                if (!connection.TryConsumeFrameBudget(MaxFramesPerPeerPerSecond))
+                {
+                    ReportDiagnostic($"Peer {connection.PeerId} exceeded the frame rate limit.");
+                    break;
+                }
+
                 HandleNetworkFrame(payload, connection.PeerId);
             }
         }
@@ -1024,6 +1031,9 @@ public sealed class NetworkService : IDisposable
     private sealed class PeerConnection : IDisposable
     {
         private readonly SemaphoreSlim _writeLock = new(1, 1);
+        private readonly object _rateLimitSync = new();
+        private DateTime _rateWindowStartedUtc = DateTime.UtcNow;
+        private int _rateWindowFrames;
         private bool _disposed;
 
         public PeerConnection(string peerId, TcpClient client, SslStream stream)
@@ -1038,6 +1048,27 @@ public sealed class NetworkService : IDisposable
         public SslStream Stream { get; }
         public DateTime EstablishedUtc { get; } = DateTime.UtcNow;
         public bool IsConnected => !_disposed && Client.Connected;
+
+        public bool TryConsumeFrameBudget(int maxFramesPerSecond)
+        {
+            lock (_rateLimitSync)
+            {
+                var now = DateTime.UtcNow;
+                if (now - _rateWindowStartedUtc >= TimeSpan.FromSeconds(1))
+                {
+                    _rateWindowStartedUtc = now;
+                    _rateWindowFrames = 0;
+                }
+
+                if (_rateWindowFrames >= maxFramesPerSecond)
+                {
+                    return false;
+                }
+
+                _rateWindowFrames++;
+                return true;
+            }
+        }
 
         public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)
         {
