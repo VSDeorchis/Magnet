@@ -7,6 +7,7 @@ public sealed class PresenceAnnouncement
     public string Protocol { get; set; } = "Magnet/3";
     public string PeerId { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    public string DeviceName { get; set; } = "";
     public int TcpPort { get; set; }
     public bool MriTechEnabled { get; set; }
     public long TimestampUnixMs { get; set; }

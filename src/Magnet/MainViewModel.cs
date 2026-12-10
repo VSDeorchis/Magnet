@@ -398,6 +398,7 @@ public sealed class MainViewModel : ObservableObject
             var item = new RosterItem(peer.DisplayName)
             {
                 PeerId = peer.PeerId,
+                DeviceName = peer.DeviceName,
                 IsOnline = true
             };
 
@@ -412,6 +413,13 @@ public sealed class MainViewModel : ObservableObject
             }
 
             Roster.Insert(insertIndex, item);
+            if (!_selectedRecipient.IsEveryone &&
+                _selectedRecipient.PeerId != item.PeerId &&
+                !string.IsNullOrWhiteSpace(item.DeviceName) &&
+                string.Equals(_selectedRecipient.DeviceName, item.DeviceName, StringComparison.OrdinalIgnoreCase))
+            {
+                SelectRecipient(item);
+            }
         }
         else
         {
