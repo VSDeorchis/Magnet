@@ -37,8 +37,9 @@ public sealed class NetworkService : IDisposable
     private UdpClient? _discoveryClient;
     private TcpListener? _listener;
     private X509Certificate2? _certificate;
-    private RSA? _certificateKey;
+    private ECDsa? _certificateKey;
     private string? _persistedKeyName;
+    private string? _persistedKeyFallbackName;
     private string _displayName;
     private bool _mriTechEnabled;
     private bool _started;
@@ -125,16 +126,15 @@ public sealed class NetworkService : IDisposable
 
     private void CreateEphemeralCertificate()
     {
-        _certificateKey = RSA.Create(2048);
+        _certificateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(
             "CN=Magnet LAN Peer",
             _certificateKey,
-            HashAlgorithmName.SHA256,
-            RSASignaturePadding.Pkcs1);
+            HashAlgorithmName.SHA256);
 
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment,
+            X509KeyUsageFlags.DigitalSignature,
             false));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
             new OidCollection { new("1.3.6.1.5.5.7.3.1") },
@@ -155,9 +155,10 @@ public sealed class NetworkService : IDisposable
                 (string?)null,
                 X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.UserKeySet);
 
-            if (_certificate.GetRSAPrivateKey() is RSACng rsaCng)
+            if (_certificate.GetECDsaPrivateKey() is ECDsaCng ecdsaCng)
             {
-                _persistedKeyName = rsaCng.Key.UniqueName;
+                _persistedKeyName = ecdsaCng.Key.UniqueName;
+                _persistedKeyFallbackName = ecdsaCng.Key.KeyName;
             }
         }
         finally
@@ -822,20 +823,31 @@ public sealed class NetworkService : IDisposable
         _certificate?.Dispose();
         _certificateKey?.Dispose();
 
-        if (!string.IsNullOrWhiteSpace(_persistedKeyName))
+        DeletePersistedKey(_persistedKeyName);
+        if (!string.Equals(_persistedKeyName, _persistedKeyFallbackName, StringComparison.Ordinal))
         {
-            try
-            {
-                using var persistedKey = CngKey.Open(_persistedKeyName);
-                persistedKey.Delete();
-            }
-            catch
-            {
-                // Best-effort cleanup; deleting the private key must never prevent shutdown.
-            }
+            DeletePersistedKey(_persistedKeyFallbackName);
         }
 
         _shutdown.Dispose();
+    }
+
+    private static void DeletePersistedKey(string? keyName)
+    {
+        if (string.IsNullOrWhiteSpace(keyName))
+        {
+            return;
+        }
+
+        try
+        {
+            using var persistedKey = CngKey.Open(keyName);
+            persistedKey.Delete();
+        }
+        catch
+        {
+            // Best-effort cleanup; deleting the private key must never prevent shutdown.
+        }
     }
 
     private sealed class PeerState
