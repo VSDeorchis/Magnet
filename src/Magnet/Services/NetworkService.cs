@@ -596,6 +596,11 @@ public sealed class NetworkService : IDisposable
 
     private void HandlePresenceAnnouncement(UdpReceiveResult result)
     {
+        if (!IsLocalLanAddress(result.RemoteEndPoint.Address))
+        {
+            return;
+        }
+
         PresenceAnnouncement? announcement;
         try
         {
