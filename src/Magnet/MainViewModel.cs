@@ -167,7 +167,7 @@ public sealed class MainViewModel : ObservableObject
 
     private static bool ShouldSupersedeEta(ChatMessageModel newer, ChatMessageModel existing)
     {
-        if (!string.Equals(newer.SenderId, existing.SenderId, StringComparison.Ordinal))
+        if (!SameEtaSender(newer, existing))
         {
             return false;
         }
@@ -179,6 +179,20 @@ public sealed class MainViewModel : ObservableObject
 
         return newer.RecipientId == "*" ||
                string.Equals(newer.RecipientId, existing.RecipientId, StringComparison.Ordinal);
+    }
+
+    private static bool SameEtaSender(ChatMessageModel newer, ChatMessageModel existing)
+    {
+        if (!string.IsNullOrWhiteSpace(newer.SenderDeviceFingerprint) &&
+            !string.IsNullOrWhiteSpace(existing.SenderDeviceFingerprint))
+        {
+            return string.Equals(
+                newer.SenderDeviceFingerprint,
+                existing.SenderDeviceFingerprint,
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(newer.SenderId, existing.SenderId, StringComparison.Ordinal);
     }
 
     private void EnsureDateDivider(DateTime date)
@@ -332,6 +346,7 @@ public sealed class MainViewModel : ObservableObject
         {
             SenderId = _network.PeerId,
             SenderName = _preferences.DisplayName,
+            SenderDeviceFingerprint = _network.DeviceFingerprint,
             RecipientId = _selectedRecipient.IsEveryone ? "*" : _selectedRecipient.PeerId,
             Body = body,
             Kind = kind,

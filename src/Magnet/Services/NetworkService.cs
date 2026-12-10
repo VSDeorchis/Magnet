@@ -72,6 +72,7 @@ public sealed class NetworkService : IDisposable
     }
 
     public string PeerId { get; }
+    public string DeviceFingerprint => _deviceIdentity.PublicKeyFingerprint;
     public int ListenPort { get; private set; }
 
     public event EventHandler<PeerInfo>? PeerDiscovered;
@@ -135,6 +136,7 @@ public sealed class NetworkService : IDisposable
 
     public async Task<SendResult> SendChatAsync(ChatMessage message, IReadOnlyCollection<string> targetPeerIds)
     {
+        message.SenderDeviceFingerprint = DeviceFingerprint;
         var orderedPeerIds = targetPeerIds.Distinct().ToList();
         var results = await Task.WhenAll(orderedPeerIds.Select(async peerId =>
             (peerId, delivered: await SendToPeerAsync(peerId, message))));
@@ -501,7 +503,12 @@ public sealed class NetworkService : IDisposable
                 throw new AuthenticationException("The Magnet peer device certificate does not match its trusted identity.");
             }
 
-            var connection = new PeerConnection(remoteHello.PeerId, remoteHello.DisplayName, tcpClient, sslStream);
+            var connection = new PeerConnection(
+                remoteHello.PeerId,
+                remoteHello.DisplayName,
+                remoteDeviceFingerprint,
+                tcpClient,
+                sslStream);
             if (!TryRegisterConnection(connection))
             {
                 throw new InvalidDataException("A connection already exists for this Magnet peer.");
@@ -612,6 +619,7 @@ public sealed class NetworkService : IDisposable
                         (chat.RecipientId == "*" || chat.RecipientId == PeerId))
                     {
                         chat.SenderName = connection.DisplayName;
+                        chat.SenderDeviceFingerprint = connection.DeviceFingerprint;
                         RaiseEvent(ChatReceived, chat);
                     }
                     break;
@@ -1068,10 +1076,16 @@ public sealed class NetworkService : IDisposable
         private int _rateWindowFrames;
         private bool _disposed;
 
-        public PeerConnection(string peerId, string displayName, TcpClient client, SslStream stream)
+        public PeerConnection(
+            string peerId,
+            string displayName,
+            string deviceFingerprint,
+            TcpClient client,
+            SslStream stream)
         {
             PeerId = peerId;
             DisplayName = displayName;
+            DeviceFingerprint = deviceFingerprint;
             Client = client;
             Stream = stream;
             RemoteAddress = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
@@ -1079,6 +1093,7 @@ public sealed class NetworkService : IDisposable
 
         public string PeerId { get; }
         public string DisplayName { get; private set; }
+        public string DeviceFingerprint { get; }
         public TcpClient Client { get; }
         public SslStream Stream { get; }
         public IPAddress? RemoteAddress { get; }

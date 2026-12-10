@@ -12,6 +12,7 @@ public sealed class ChatMessageModel : ConversationEntryModel
     public required string Id { get; init; }
     public required string SenderId { get; init; }
     public required string SenderName { get; init; }
+    public string SenderDeviceFingerprint { get; init; } = "";
     public required string RecipientId { get; init; }
     public required string Body { get; init; }
     public required DateTimeOffset SentAt { get; init; }
@@ -186,6 +187,7 @@ public sealed class ChatMessageModel : ConversationEntryModel
             Id = message.Id,
             SenderId = message.SenderId,
             SenderName = message.SenderName,
+            SenderDeviceFingerprint = message.SenderDeviceFingerprint,
             RecipientId = message.RecipientId,
             Body = message.Body,
             SentAt = message.SentAt.ToLocalTime(),

@@ -145,7 +145,8 @@ try
     if (etaSendResult.Sent != 1 ||
         receivedEta.Kind != "scanEta" ||
         receivedEta.EtaMinutes != 12 ||
-        receivedEta.Body != etaChat.Body)
+        receivedEta.Body != etaChat.Body ||
+        !string.Equals(receivedEta.SenderDeviceFingerprint, alice.DeviceFingerprint, StringComparison.OrdinalIgnoreCase))
     {
         throw new InvalidOperationException("Bob did not receive intact scan ETA metadata.");
     }
@@ -435,13 +436,14 @@ try
             isMine: true);
     }
 
-    ChatMessageModel CreateInboundEta(string senderId)
+    ChatMessageModel CreateInboundEta(string senderId, string senderDeviceFingerprint = "")
     {
         return ChatMessageModel.FromNetwork(
             new ChatMessage
             {
                 SenderId = senderId,
                 SenderName = "Other MRI Tech",
+                SenderDeviceFingerprint = senderDeviceFingerprint,
                 RecipientId = "*",
                 Body = "Other scan ETA",
                 Kind = "scanEta",
@@ -513,6 +515,15 @@ try
         replacementBroadcast.IsEtaSuperseded)
     {
         throw new InvalidOperationException("A newer ETA should supersede only prior ETAs from the same sender.");
+    }
+
+    var beforeRestartEta = CreateInboundEta("tech-before-restart", "stable-device-a");
+    viewModel.AddMessage(beforeRestartEta);
+    var afterRestartEta = CreateInboundEta("tech-after-restart", "stable-device-a");
+    viewModel.AddMessage(afterRestartEta);
+    if (!beforeRestartEta.IsEtaSuperseded || afterRestartEta.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A revised ETA from the same restarted device did not supersede the earlier countdown.");
     }
 
     Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
