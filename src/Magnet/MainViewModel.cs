@@ -160,14 +160,15 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task SendCurrentMessageAsync()
     {
-        var body = DraftMessage.Trim();
+        var draft = DraftMessage;
+        var body = draft.Trim();
         if (body.Length == 0)
         {
             return;
         }
 
         var sent = await SendChatMessageAsync(body, "normal", requiresAcknowledgment: false);
-        if (sent)
+        if (sent && DraftMessage == draft)
         {
             DraftMessage = "";
         }
