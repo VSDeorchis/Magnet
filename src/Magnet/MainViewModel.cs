@@ -388,6 +388,16 @@ public sealed class MainViewModel : ObservableObject
         var existing = Roster.FirstOrDefault(item => item.PeerId == peer.PeerId);
         if (existing is null)
         {
+            var supersededDevice = Roster.FirstOrDefault(item =>
+                !item.IsEveryone &&
+                item.PeerId != peer.PeerId &&
+                !string.IsNullOrWhiteSpace(peer.DeviceFingerprint) &&
+                string.Equals(item.DeviceFingerprint, peer.DeviceFingerprint, StringComparison.OrdinalIgnoreCase));
+            if (supersededDevice is not null)
+            {
+                Roster.Remove(supersededDevice);
+            }
+
             if (Roster.Count(item => !item.IsEveryone) >= MaxTrackedPeers)
             {
                 var departedPeer = Roster.FirstOrDefault(item =>
