@@ -30,6 +30,7 @@ public sealed class NetworkService : IDisposable
     private readonly ConcurrentDictionary<string, PeerConnection> _connections = new();
     private readonly object _connectionRegistrationLock = new();
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly SemaphoreSlim _handshakeSlots = new(16, 16);
 
     private UdpClient? _discoveryClient;
     private TcpListener? _listener;
@@ -296,7 +297,18 @@ public sealed class NetworkService : IDisposable
         while (!_shutdown.IsCancellationRequested)
         {
             var tcpClient = await listener.AcceptTcpClientAsync(_shutdown.Token);
-            _ = RunAsyncSafely(() => EstablishConnectionAsync(tcpClient, isOutgoing: false, expectedPeerId: null));
+            await _handshakeSlots.WaitAsync(_shutdown.Token);
+            _ = RunAsyncSafely(async () =>
+            {
+                try
+                {
+                    await EstablishConnectionAsync(tcpClient, isOutgoing: false, expectedPeerId: null);
+                }
+                finally
+                {
+                    _handshakeSlots.Release();
+                }
+            });
         }
     }
 
@@ -445,7 +457,7 @@ public sealed class NetworkService : IDisposable
             while (!_shutdown.IsCancellationRequested && connection.IsConnected)
             {
                 var payload = await ReadFrameAsync(connection.Stream, _shutdown.Token);
-                HandleNetworkFrame(payload);
+                HandleNetworkFrame(payload, connection.PeerId);
             }
         }
         catch (EndOfStreamException)
@@ -465,7 +477,7 @@ public sealed class NetworkService : IDisposable
         }
     }
 
-    private void HandleNetworkFrame(byte[] payload)
+    private void HandleNetworkFrame(byte[] payload, string connectionPeerId)
     {
         try
         {
@@ -479,14 +491,16 @@ public sealed class NetworkService : IDisposable
             {
                 case "chat":
                     var chat = JsonSerializer.Deserialize<ChatMessage>(payload, JsonOptions);
-                    if (chat is not null && (chat.RecipientId == "*" || chat.RecipientId == PeerId))
+                    if (chat is not null &&
+                        chat.SenderId == connectionPeerId &&
+                        (chat.RecipientId == "*" || chat.RecipientId == PeerId))
                     {
                         RaiseEvent(ChatReceived, chat);
                     }
                     break;
                 case "ack":
                     var acknowledgment = JsonSerializer.Deserialize<AckMessage>(payload, JsonOptions);
-                    if (acknowledgment is not null)
+                    if (acknowledgment is not null && acknowledgment.AcknowledgedById == connectionPeerId)
                     {
                         RaiseEvent(AcknowledgmentReceived, acknowledgment);
                     }
@@ -534,7 +548,8 @@ public sealed class NetworkService : IDisposable
             string.IsNullOrWhiteSpace(announcement.PeerId) ||
             string.IsNullOrWhiteSpace(announcement.DisplayName) ||
             announcement.PeerId == PeerId ||
-            announcement.TcpPort <= 0)
+            announcement.TcpPort <= 0 ||
+            announcement.TcpPort > IPEndPoint.MaxPort)
         {
             return;
         }

@@ -7,6 +7,7 @@ using var bob = new NetworkService(null, "Bob Front Desk", mriTechEnabled: false
 var aliceSawBob = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var bobSawAlice = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var bobReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+var aliceReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
 var aliceReceivedAck = new TaskCompletionSource<AckMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 alice.PeerDiscovered += (_, peer) =>
@@ -32,6 +33,8 @@ bob.ChatReceived += (_, message) =>
         bobReceivedChat.TrySetResult(message);
     }
 };
+
+alice.ChatReceived += (_, message) => aliceReceivedChat.TrySetResult(message);
 
 alice.AcknowledgmentReceived += (_, acknowledgment) =>
 {
@@ -109,6 +112,32 @@ try
     }
 
     Console.WriteLine("PASS: acknowledgment delivered");
+
+    var forgedChat = new ChatMessage
+    {
+        SenderId = "mallory-forged-id",
+        SenderName = "Mallory",
+        RecipientId = alice.PeerId,
+        Body = "Forged message",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var forgedSendResult = await bob.SendChatAsync(forgedChat, [alice.PeerId]);
+    if (forgedSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The forged-frame probe could not be sent.");
+    }
+
+    try
+    {
+        await aliceReceivedChat.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        throw new InvalidOperationException("Alice accepted a chat whose sender did not match the connection peer.");
+    }
+    catch (TimeoutException)
+    {
+        Console.WriteLine("PASS: forged sender identity rejected");
+    }
+
     Console.WriteLine("Network smoke test passed.");
     return 0;
 }
