@@ -144,6 +144,7 @@ public sealed class MainViewModel : ObservableObject
         Messages.Add(message);
         TrimMessages(requiresAcknowledgment: true);
         TrimMessages(requiresAcknowledgment: false);
+        RemoveEmptyDateDividers();
     }
 
     private IEnumerable<ChatMessageModel> ChatMessages()
@@ -237,6 +238,38 @@ public sealed class MainViewModel : ObservableObject
             }
 
             Messages.RemoveAt(removalIndex);
+        }
+    }
+
+    private void RemoveEmptyDateDividers()
+    {
+        for (var dividerIndex = 0; dividerIndex < Messages.Count; dividerIndex++)
+        {
+            if (Messages[dividerIndex] is not DateDividerModel)
+            {
+                continue;
+            }
+
+            var hasChatBeforeNextDivider = false;
+            for (var index = dividerIndex + 1; index < Messages.Count; index++)
+            {
+                if (Messages[index] is DateDividerModel)
+                {
+                    break;
+                }
+
+                if (Messages[index] is ChatMessageModel)
+                {
+                    hasChatBeforeNextDivider = true;
+                    break;
+                }
+            }
+
+            if (!hasChatBeforeNextDivider)
+            {
+                Messages.RemoveAt(dividerIndex);
+                dividerIndex--;
+            }
         }
     }
 

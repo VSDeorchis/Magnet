@@ -560,6 +560,30 @@ try
 
     Console.WriteLine("PASS: undelivered scan ETAs do not replace active countdowns");
 
+    using var retentionNetwork = new NetworkService(
+        null,
+        "Retention Test",
+        mriTechEnabled: false,
+        DeviceIdentity.CreateEphemeralForTests("RetentionTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var retentionViewModel = new MainViewModel(retentionNetwork, new UserPreferences());
+    var yesterday = DateTime.Today.AddDays(-1);
+    retentionViewModel.Messages.Add(new DateDividerModel(yesterday));
+    retentionViewModel.Messages.Add(ChatMessageModel.System("evicted old-day message"));
+    for (var index = 0; index < 301; index++)
+    {
+        retentionViewModel.AddMessage(ChatMessageModel.System($"retention probe {index}"));
+    }
+
+    if (retentionViewModel.Messages.OfType<ChatMessageModel>().Count() != 300 ||
+        retentionViewModel.Messages.OfType<DateDividerModel>().Any(divider => divider.Date == yesterday) ||
+        !retentionViewModel.Messages.OfType<DateDividerModel>().Any(divider => divider.Date == DateTime.Today))
+    {
+        throw new InvalidOperationException("Message retention left an empty date divider or incorrect chat count.");
+    }
+
+    Console.WriteLine("PASS: message retention removes empty date dividers");
+
     if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
         parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||
         UpdateService.TryParseReleaseVersion("v0.3.0-beta", out _) ||
