@@ -126,8 +126,34 @@ public sealed class MainViewModel : ObservableObject
         Messages.Add(message);
         while (Messages.Count > MaxRetainedMessages)
         {
-            Messages.RemoveAt(0);
+            var removalIndex = 0;
+            for (var index = 0; index < Messages.Count; index++)
+            {
+                if (!HasPendingAcknowledgment(Messages[index]))
+                {
+                    removalIndex = index;
+                    break;
+                }
+            }
+
+            Messages.RemoveAt(removalIndex);
         }
+    }
+
+    private static bool HasPendingAcknowledgment(ChatMessageModel message)
+    {
+        if (!message.RequiresAcknowledgment)
+        {
+            return false;
+        }
+
+        if (!message.IsMine)
+        {
+            return message.CanAcknowledge;
+        }
+
+        return message.ExpectedAcknowledgments > 0 &&
+               message.AcknowledgedBy.Count < message.ExpectedAcknowledgments;
     }
 
     public bool ApplyPreferences(UserPreferences preferences)
