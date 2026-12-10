@@ -217,6 +217,14 @@ public sealed class MainViewModel : ObservableObject
             var sent => $"Sent to {sent}; failed for {result.Failed}"
         };
 
+        if (requiresAcknowledgment)
+        {
+            model.ExpectedAcknowledgments = result.Sent;
+            model.AcknowledgmentStatus = result.Sent == 0
+                ? ""
+                : $"Waiting for acknowledgment (0/{result.Sent})";
+        }
+
         return result.Sent > 0;
     }
 
