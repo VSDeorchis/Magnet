@@ -6,14 +6,17 @@ namespace Magnet.Services;
 public sealed class DeviceTrustStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly TimeSpan PersistenceLockTimeout = TimeSpan.FromSeconds(2);
 
     private readonly object _sync = new();
     private readonly Dictionary<string, string> _trustedDevices = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? _path;
+    private readonly string? _lockPath;
 
     private DeviceTrustStore(string? path)
     {
         _path = path;
+        _lockPath = path is null ? null : path + ".lock";
     }
 
     public static string TrustedDevicesPath => Path.Combine(
@@ -33,6 +36,11 @@ public sealed class DeviceTrustStore
         return new DeviceTrustStore(path: null);
     }
 
+    public static DeviceTrustStore CreatePersistentForTests(string path)
+    {
+        return new DeviceTrustStore(path);
+    }
+
     public bool TrustOrValidate(string deviceName, string publicKeyFingerprint)
     {
         if (string.IsNullOrWhiteSpace(deviceName) ||
@@ -45,6 +53,17 @@ public sealed class DeviceTrustStore
 
         lock (_sync)
         {
+            using var persistenceLock = AcquirePersistenceLock();
+            if (_path is not null && persistenceLock is null)
+            {
+                return false;
+            }
+
+            if (persistenceLock is not null)
+            {
+                MergePersistedDevices();
+            }
+
             if (_trustedDevices.TryGetValue(deviceName, out var existingFingerprint))
             {
                 return string.Equals(existingFingerprint, publicKeyFingerprint, StringComparison.OrdinalIgnoreCase);
@@ -57,32 +76,53 @@ public sealed class DeviceTrustStore
             }
 
             _trustedDevices[deviceName] = publicKeyFingerprint.ToUpperInvariant();
-            Save();
+            if (persistenceLock is not null)
+            {
+                SavePersistedDevices();
+            }
+
             return true;
         }
     }
 
     private void Load()
     {
+        foreach (var pair in ReadPersistedDevices())
+        {
+            _trustedDevices[pair.Key] = pair.Value;
+        }
+    }
+
+    private void MergePersistedDevices()
+    {
+        foreach (var pair in ReadPersistedDevices())
+        {
+            _trustedDevices[pair.Key] = pair.Value;
+        }
+    }
+
+    private Dictionary<string, string> ReadPersistedDevices()
+    {
+        var devices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_path is null || !File.Exists(_path))
         {
-            return;
+            return devices;
         }
 
         try
         {
             var json = File.ReadAllText(_path);
-            var devices = JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions);
-            if (devices is null)
+            var storedDevices = JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions);
+            if (storedDevices is null)
             {
-                return;
+                return devices;
             }
 
-            foreach (var pair in devices)
+            foreach (var pair in storedDevices)
             {
                 if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
                 {
-                    _trustedDevices[pair.Key] = pair.Value.ToUpperInvariant();
+                    devices[pair.Key] = pair.Value.ToUpperInvariant();
                 }
             }
         }
@@ -90,9 +130,50 @@ public sealed class DeviceTrustStore
         {
             // A corrupt trust cache is treated as empty; first-use trust will be re-established automatically.
         }
+
+        return devices;
     }
 
-    private void Save()
+    private FileStream? AcquirePersistenceLock()
+    {
+        if (_lockPath is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var directory = Path.GetDirectoryName(_lockPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var deadline = DateTime.UtcNow + PersistenceLockTimeout;
+            while (true)
+            {
+                try
+                {
+                    return new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (IOException)
+                {
+                    if (DateTime.UtcNow >= deadline)
+                    {
+                        return null;
+                    }
+
+                    Thread.Sleep(50);
+                }
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void SavePersistedDevices()
     {
         if (_path is null)
         {
@@ -101,13 +182,7 @@ public sealed class DeviceTrustStore
 
         try
         {
-            var directory = Path.GetDirectoryName(_path);
-            if (!string.IsNullOrWhiteSpace(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var temporaryPath = _path + ".tmp";
+            var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temporaryPath, JsonSerializer.Serialize(_trustedDevices, JsonOptions));
             try
             {
