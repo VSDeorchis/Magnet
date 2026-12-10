@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -64,31 +65,38 @@ public sealed class UpdateService : IDisposable
         _loopTask = Task.Run(UpdateLoopAsync);
     }
 
-    public async Task CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(
+        CancellationToken cancellationToken = default,
+        bool force = false,
+        bool announce = true)
     {
-        if (!await _checkLock.WaitAsync(0, cancellationToken))
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _shutdown.Token);
+        var effectiveCancellationToken = linkedCancellation.Token;
+        if (!await _checkLock.WaitAsync(0, effectiveCancellationToken))
         {
-            return;
+            return new UpdateCheckResult(UpdateCheckStatus.CheckInProgress);
         }
 
         try
         {
             var state = LoadState();
             var now = DateTimeOffset.UtcNow;
-            if (now - state.LastCheckUtc < CheckInterval)
+            if (!force && now - state.LastCheckUtc < CheckInterval)
             {
-                return;
+                return new UpdateCheckResult(UpdateCheckStatus.CheckSkipped);
             }
 
             state.LastCheckUtc = now;
             SaveState(state);
 
-            var release = await GetLatestReleaseAsync(cancellationToken);
+            var release = await GetLatestReleaseAsync(effectiveCancellationToken);
             if (release is null ||
                 !TryParseReleaseVersion(release.TagName, out var latestVersion) ||
                 ApplicationInfo.Normalize(latestVersion).CompareTo(_currentVersion) <= 0)
             {
-                return;
+                return new UpdateCheckResult(UpdateCheckStatus.UpToDate);
             }
 
             var formattedVersion = ApplicationInfo.FormatReleaseVersion(latestVersion);
@@ -96,17 +104,35 @@ public sealed class UpdateService : IDisposable
                 !string.IsNullOrWhiteSpace(state.StagedExecutablePath) &&
                 File.Exists(state.StagedExecutablePath))
             {
-                Announce(formattedVersion);
-                return;
+                if (announce)
+                {
+                    Announce(formattedVersion);
+                }
+
+                return new UpdateCheckResult(UpdateCheckStatus.UpdateAlreadyStaged, formattedVersion);
             }
 
             var previousStagedExecutable = state.StagedExecutablePath;
-            var stagedExecutable = await DownloadVerifiedReleaseAsync(release, latestVersion, cancellationToken);
+            var stagedExecutable = await DownloadVerifiedReleaseAsync(release, latestVersion, effectiveCancellationToken);
             state.StagedVersion = formattedVersion;
             state.StagedExecutablePath = stagedExecutable;
             SaveState(state);
             DeleteSupersededStagedExecutable(previousStagedExecutable, stagedExecutable);
-            Announce(formattedVersion);
+            if (announce)
+            {
+                Announce(formattedVersion);
+            }
+
+            return new UpdateCheckResult(UpdateCheckStatus.UpdateStaged, formattedVersion);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Magnet update check failed: {ex}");
+            return new UpdateCheckResult(UpdateCheckStatus.Failed, errorMessage: ex.Message);
         }
         finally
         {
@@ -166,8 +192,8 @@ public sealed class UpdateService : IDisposable
         _disposed = true;
         _shutdown.Cancel();
         _httpClient.Dispose();
-        _checkLock.Dispose();
-        _shutdown.Dispose();
+        // A manual check may still be completing during application shutdown; leave the
+        // synchronization primitives for GC rather than racing their disposal with that task.
     }
 
     public static bool TryParseReleaseVersion(string? tag, out Version version)
@@ -231,6 +257,11 @@ public sealed class UpdateService : IDisposable
         using var response = await _httpClient.GetAsync(
             $"https://api.github.com/repos/{ReleaseOwner}/{ReleaseRepository}/releases/latest",
             cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<GitHubRelease>(cancellationToken: cancellationToken);
     }
@@ -553,6 +584,26 @@ Start-Process -FilePath $target -WorkingDirectory $targetDirectory
         [JsonPropertyName("browser_download_url")]
         public string BrowserDownloadUrl { get; set; } = "";
     }
+}
+
+public enum UpdateCheckStatus
+{
+    UpToDate,
+    UpdateStaged,
+    UpdateAlreadyStaged,
+    CheckSkipped,
+    CheckInProgress,
+    Failed
+}
+
+public sealed class UpdateCheckResult(
+    UpdateCheckStatus status,
+    string? version = null,
+    string? errorMessage = null)
+{
+    public UpdateCheckStatus Status { get; } = status;
+    public string? Version { get; } = version;
+    public string? ErrorMessage { get; } = errorMessage;
 }
 
 public sealed class UpdateReadyEventArgs(string version) : EventArgs

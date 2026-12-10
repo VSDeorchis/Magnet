@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         _viewModel.EmojiInsertRequested += (_, emoji) => InsertEmojiAtCaret(emoji);
         _viewModel.ScrollToEndRequested += (_, _) => ScrollMessagesToEnd();
         _viewModel.QuickMessageReceived += (_, _) => FlashWindow();
+        _viewModel.ScanEtaPromptRequested += async (_, _) => await PromptForScanEtaAsync();
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized)
@@ -154,6 +155,35 @@ public partial class MainWindow : Window
         MenuButton.ContextMenu.IsOpen = true;
     }
 
+    private async void CheckUpdatesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        string message;
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync(force: true, announce: false);
+            message = result.Status switch
+            {
+                UpdateCheckStatus.UpdateStaged =>
+                    $"Magnet {result.Version} has been downloaded and will install automatically when Magnet closes.",
+                UpdateCheckStatus.UpdateAlreadyStaged =>
+                    $"Magnet {result.Version} is already downloaded and will install automatically when Magnet closes.",
+                UpdateCheckStatus.UpToDate =>
+                    $"Magnet is up to date (version {ApplicationInfo.DisplayVersion}).",
+                UpdateCheckStatus.CheckInProgress =>
+                    "Magnet is already checking for updates.",
+                _ =>
+                    "Magnet could not check for updates right now. Check the network connection and try again later."
+            };
+        }
+        catch
+        {
+            message = "Magnet could not check for updates right now. Check the network connection and try again later.";
+        }
+
+        _viewModel.AddMessage(ChatMessageModel.System(message));
+        ScrollMessagesToEnd();
+    }
+
     private void AboutMenuItem_Click(object sender, RoutedEventArgs e)
     {
         var window = new AboutWindow
@@ -161,6 +191,19 @@ public partial class MainWindow : Window
             Owner = this
         };
         window.ShowDialog();
+    }
+
+    private async Task PromptForScanEtaAsync()
+    {
+        var prompt = new EtaPromptWindow
+        {
+            Owner = this
+        };
+
+        if (prompt.ShowDialog() == true)
+        {
+            await _viewModel.SendScanEtaAsync(prompt.EtaMinutes);
+        }
     }
 
     private void PreferencesButton_Click(object sender, RoutedEventArgs e)

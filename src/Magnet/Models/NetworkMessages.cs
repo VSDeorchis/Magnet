@@ -39,6 +39,7 @@ public sealed class ChatMessage
     public string Body { get; set; } = "";
     public string Kind { get; set; } = "normal";
     public bool RequiresAcknowledgment { get; set; }
+    public int? EtaMinutes { get; set; }
     public DateTimeOffset SentAt { get; set; } = DateTimeOffset.Now;
 
     [JsonIgnore]
