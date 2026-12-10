@@ -303,7 +303,7 @@ public sealed class MainViewModel : ObservableObject
     private void ReceiveAcknowledgment(AckMessage acknowledgment)
     {
         var model = Messages.FirstOrDefault(message => message.Id == acknowledgment.MessageId);
-        if (model is null || !model.AcknowledgedByIds.Add(acknowledgment.AcknowledgedById))
+        if (model is null || !model.IsMine || !model.AcknowledgedByIds.Add(acknowledgment.AcknowledgedById))
         {
             return;
         }
