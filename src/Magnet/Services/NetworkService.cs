@@ -39,21 +39,27 @@ public sealed class NetworkService : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private readonly SemaphoreSlim _handshakeSlots = new(16, 16);
 
+    private readonly DeviceIdentity _deviceIdentity;
+    private readonly DeviceTrustStore _deviceTrustStore;
+
     private UdpClient? _discoveryClient;
     private TcpListener? _listener;
-    private X509Certificate2? _certificate;
-    private ECDsa? _certificateKey;
-    private string? _persistedKeyName;
-    private string? _persistedKeyFallbackName;
     private string _displayName;
     private bool _mriTechEnabled;
     private bool _started;
 
-    public NetworkService(SynchronizationContext? uiContext, string displayName, bool mriTechEnabled)
+    public NetworkService(
+        SynchronizationContext? uiContext,
+        string displayName,
+        bool mriTechEnabled,
+        DeviceIdentity? deviceIdentity = null,
+        DeviceTrustStore? deviceTrustStore = null)
     {
         _uiContext = uiContext;
         _displayName = displayName;
         _mriTechEnabled = mriTechEnabled;
+        _deviceIdentity = deviceIdentity ?? DeviceIdentity.LoadOrCreatePersistent();
+        _deviceTrustStore = deviceTrustStore ?? DeviceTrustStore.LoadDefault();
         PeerId = Guid.NewGuid().ToString("N");
     }
 
@@ -75,7 +81,6 @@ public sealed class NetworkService : IDisposable
         }
 
         _started = true;
-        CreateEphemeralCertificate();
         StartTcpListener();
         StartDiscoveryClient();
 
@@ -127,49 +132,6 @@ public sealed class NetworkService : IDisposable
     public Task<bool> SendAcknowledgmentAsync(AckMessage acknowledgment, string recipientPeerId)
     {
         return SendToPeerAsync(recipientPeerId, acknowledgment);
-    }
-
-    private void CreateEphemeralCertificate()
-    {
-        _certificateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest(
-            "CN=Magnet LAN Peer",
-            _certificateKey,
-            HashAlgorithmName.SHA256);
-
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.DigitalSignature,
-            false));
-        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
-            new OidCollection { new("1.3.6.1.5.5.7.3.1") },
-            false));
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-
-        using var ephemeralCertificate = request.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddDays(-1),
-            DateTimeOffset.UtcNow.AddDays(7));
-
-        // Windows Schannel cannot use ephemeral CNG keys for a TLS server certificate.
-        // Re-import the generated certificate with a user-scoped persisted key and delete that key on exit.
-        var exportedCertificate = ephemeralCertificate.Export(X509ContentType.Pfx);
-        try
-        {
-            _certificate = new X509Certificate2(
-                exportedCertificate,
-                (string?)null,
-                X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.UserKeySet);
-
-            if (_certificate.GetECDsaPrivateKey() is ECDsaCng ecdsaCng)
-            {
-                _persistedKeyName = ecdsaCng.Key.UniqueName;
-                _persistedKeyFallbackName = ecdsaCng.Key.KeyName;
-            }
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(exportedCertificate);
-        }
     }
 
     private void StartTcpListener()
@@ -431,22 +393,15 @@ public sealed class NetworkService : IDisposable
 
     private async Task EstablishConnectionAsync(TcpClient tcpClient, bool isOutgoing, string? expectedPeerId)
     {
-        if (_certificate is null)
-        {
-            throw new InvalidOperationException("The peer certificate has not been created.");
-        }
-
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
         SslStream? sslStream = null;
         try
         {
-            // Peer identity is intentionally ephemeral; TLS protects traffic in transit on the office LAN.
             sslStream = new SslStream(
                 tcpClient.GetStream(),
-                leaveInnerStreamOpen: false,
-                userCertificateValidationCallback: (_, _, _, _) => true);
+                leaveInnerStreamOpen: false);
 
             if (isOutgoing)
             {
@@ -454,24 +409,28 @@ public sealed class NetworkService : IDisposable
                 {
                     TargetHost = "magnet.peer",
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                    RemoteCertificateValidationCallback = RequireCertificateForPostHandshakeValidation,
+                    ClientCertificates = new X509CertificateCollection { _deviceIdentity.Certificate }
                 }, timeout.Token);
             }
             else
             {
                 await sslStream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
                 {
-                    ServerCertificate = _certificate,
+                    ServerCertificate = _deviceIdentity.Certificate,
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                     CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-                    ClientCertificateRequired = false
+                    RemoteCertificateValidationCallback = RequireCertificateForPostHandshakeValidation,
+                    ClientCertificateRequired = true
                 }, timeout.Token);
             }
 
             var hello = new HelloMessage
             {
                 PeerId = PeerId,
-                DisplayName = _displayName
+                DisplayName = _displayName,
+                DeviceName = _deviceIdentity.DeviceName
             };
 
             await WriteFrameAsync(sslStream, JsonSerializer.SerializeToUtf8Bytes(hello, JsonOptions), timeout.Token);
@@ -480,10 +439,23 @@ public sealed class NetworkService : IDisposable
 
             if (remoteHello is null ||
                 string.IsNullOrWhiteSpace(remoteHello.PeerId) ||
+                string.IsNullOrWhiteSpace(remoteHello.DeviceName) ||
+                remoteHello.DeviceName.Length > 128 ||
                 remoteHello.PeerId == PeerId ||
                 (expectedPeerId is not null && !string.Equals(remoteHello.PeerId, expectedPeerId, StringComparison.Ordinal)))
             {
                 throw new InvalidDataException("Invalid Magnet peer handshake.");
+            }
+
+            if (sslStream.RemoteCertificate is not X509Certificate2 remoteCertificate)
+            {
+                throw new AuthenticationException("The Magnet peer did not provide a device certificate.");
+            }
+
+            var remoteDeviceFingerprint = DeviceIdentity.GetPublicKeyFingerprint(remoteCertificate);
+            if (!_deviceTrustStore.TrustOrValidate(remoteHello.DeviceName, remoteDeviceFingerprint))
+            {
+                throw new AuthenticationException("The Magnet peer device certificate does not match its trusted identity.");
             }
 
             var connection = new PeerConnection(remoteHello.PeerId, tcpClient, sslStream);
@@ -501,6 +473,15 @@ public sealed class NetworkService : IDisposable
             tcpClient.Dispose();
             throw;
         }
+    }
+
+    private static bool RequireCertificateForPostHandshakeValidation(
+        object sender,
+        X509Certificate? certificate,
+        X509Chain? chain,
+        SslPolicyErrors sslPolicyErrors)
+    {
+        return certificate is not null;
     }
 
     private bool TryRegisterConnection(PeerConnection connection)
@@ -625,7 +606,7 @@ public sealed class NetworkService : IDisposable
         }
 
         if (announcement is null ||
-            announcement.Protocol != "Magnet/1" ||
+            announcement.Protocol != "Magnet/2" ||
             string.IsNullOrWhiteSpace(announcement.PeerId) ||
             string.IsNullOrWhiteSpace(announcement.DisplayName) ||
             announcement.PeerId == PeerId ||
@@ -888,34 +869,8 @@ public sealed class NetworkService : IDisposable
         }
 
         _connections.Clear();
-        _certificate?.Dispose();
-        _certificateKey?.Dispose();
-
-        DeletePersistedKey(_persistedKeyName);
-        if (!string.Equals(_persistedKeyName, _persistedKeyFallbackName, StringComparison.Ordinal))
-        {
-            DeletePersistedKey(_persistedKeyFallbackName);
-        }
-
+        _deviceIdentity.Dispose();
         _shutdown.Dispose();
-    }
-
-    private static void DeletePersistedKey(string? keyName)
-    {
-        if (string.IsNullOrWhiteSpace(keyName))
-        {
-            return;
-        }
-
-        try
-        {
-            using var persistedKey = CngKey.Open(keyName);
-            persistedKey.Delete();
-        }
-        catch
-        {
-            // Best-effort cleanup; deleting the private key must never prevent shutdown.
-        }
     }
 
     private sealed class PeerState

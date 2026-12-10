@@ -9,7 +9,7 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 - Discovers other Magnet users on the local office network without a server
 - Shows each detected user with an online/offline status light
 - Supports messages to **Everyone** or to one selected user
-- Encrypts chat traffic on the network using TLS 1.2/1.3
+- Authenticates devices without passwords using a persistent device certificate and mutual TLS 1.2/1.3
 - Shows date and time with every message
 - Includes an emoji picker; image/file transfer is intentionally not included
 - Keeps messages only in memory: closing Magnet permanently discards the conversation
@@ -70,7 +70,9 @@ dotnet publish .\src\Magnet\Magnet.csproj `
 - TCP port **47475**: preferred peer messaging port; if already occupied, Magnet chooses another local port and advertises it in presence announcements
 - Peers connect directly to one another; there is no central message server
 - Chat frames are transmitted only after a TLS session is established
-- TLS certificates are self-signed and regenerated at startup; Windows requires their private keys in the user key store while running, and Magnet deletes the generated key on clean exit
+- Each workstation silently creates a persistent ECDSA device key in the Windows user key store on first launch; no user login or password is required
+- TLS certificates are self-signed from that device key and regenerated at startup; the stable public-key fingerprint identifies the device
+- Devices authenticate each other with mutual TLS. Magnet uses automatic trust-on-first-use and stores trusted device fingerprints in `%APPDATA%\Magnet\trusted-devices.json`
 - Presence announcements contain only the display name, ephemeral peer ID, port, and feature flag—not message content
 
 ## Privacy and HIPAA-aligned behavior
@@ -78,16 +80,16 @@ dotnet publish .\src\Magnet\Magnet.csproj `
 Magnet implements these technical safeguards:
 
 - LAN-only peer-to-peer communication; no cloud service or internet dependency
-- TLS encryption for chat messages in transit
+- Mutual TLS device authentication and encryption for chat messages in transit
 - No message database, log file, export, cache, or disk persistence
 - Message memory is discarded when the window closes or the workstation/process stops
-- Only preferences are saved, at `%APPDATA%\Magnet\preferences.json`
+- Only preferences and device trust metadata are saved, at `%APPDATA%\Magnet\preferences.json` and `%APPDATA%\Magnet\trusted-devices.json`
 
 Important limits:
 
 - This software alone cannot make an office HIPAA compliant. HIPAA compliance also requires workstation access controls, operating-system patching, physical/network security, workforce policies, risk analysis, and operational procedures.
 - Anyone using Magnet can choose their own display name. Treat the roster as a convenience, not a strong identity system.
-- TLS uses ephemeral peer certificates without an out-of-band identity verification step. This is appropriate for a controlled office LAN but is not protection against a sophisticated active attacker already on that network.
+- Automatic trust-on-first-use does not require approval clicks, but it cannot protect against an unauthorized device that is already active during the very first contact. It does prevent that device name from later being reused with a different key.
 - Magnet cannot prevent screenshots, photographs, copying text, or a recipient repeating a message verbally.
 
 ## Development validation

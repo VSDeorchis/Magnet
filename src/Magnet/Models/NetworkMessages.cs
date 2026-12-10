@@ -4,7 +4,7 @@ namespace Magnet.Models;
 
 public sealed class PresenceAnnouncement
 {
-    public string Protocol { get; set; } = "Magnet/1";
+    public string Protocol { get; set; } = "Magnet/2";
     public string PeerId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public int TcpPort { get; set; }
@@ -17,6 +17,7 @@ public sealed class HelloMessage
     public string Type { get; set; } = "hello";
     public string PeerId { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    public string DeviceName { get; set; } = "";
 }
 
 public sealed class ChatMessage

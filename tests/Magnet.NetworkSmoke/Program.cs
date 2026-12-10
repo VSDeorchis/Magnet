@@ -1,8 +1,18 @@
 using Magnet.Models;
 using Magnet.Services;
 
-using var alice = new NetworkService(null, "Alice MRI", mriTechEnabled: true);
-using var bob = new NetworkService(null, "Bob Front Desk", mriTechEnabled: false);
+using var alice = new NetworkService(
+    null,
+    "Alice MRI",
+    mriTechEnabled: true,
+    DeviceIdentity.CreateEphemeralForTests("AliceTestDevice"),
+    DeviceTrustStore.CreateEphemeralForTests());
+using var bob = new NetworkService(
+    null,
+    "Bob Front Desk",
+    mriTechEnabled: false,
+    DeviceIdentity.CreateEphemeralForTests("BobTestDevice"),
+    DeviceTrustStore.CreateEphemeralForTests());
 
 var aliceSawBob = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var bobSawAlice = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -138,6 +148,20 @@ try
         Console.WriteLine("PASS: forged sender identity rejected");
     }
 
+    using var originalIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
+    using var replacementIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
+    using var otherIdentity = DeviceIdentity.CreateEphemeralForTests("OtherTestDevice");
+    var trustStore = DeviceTrustStore.CreateEphemeralForTests();
+    if (!trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        !trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("OtherTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        !trustStore.TrustOrValidate("OtherTestDevice", otherIdentity.PublicKeyFingerprint))
+    {
+        throw new InvalidOperationException("Device trust-on-first-use validation behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: device trust pins first-seen keys");
     Console.WriteLine("Network smoke test passed.");
     return 0;
 }
