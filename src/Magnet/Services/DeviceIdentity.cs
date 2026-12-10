@@ -25,18 +25,18 @@ public sealed class DeviceIdentity : IDisposable
     public string PublicKeyFingerprint { get; }
     public X509Certificate2 Certificate => _certificate;
 
-    public static DeviceIdentity LoadOrCreatePersistent()
+    public static DeviceIdentity LoadOrCreatePersistent(string keyName = PersistentKeyName)
     {
         CngKey cngKey;
-        if (CngKey.Exists(PersistentKeyName))
+        if (CngKey.Exists(keyName))
         {
-            cngKey = CngKey.Open(PersistentKeyName);
+            cngKey = CngKey.Open(keyName);
         }
         else
         {
             cngKey = CngKey.Create(
                 CngAlgorithm.ECDsaP256,
-                PersistentKeyName,
+                keyName,
                 new CngKeyCreationParameters
                 {
                     ExportPolicy = CngExportPolicies.None,

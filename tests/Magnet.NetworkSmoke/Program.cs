@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -162,6 +163,92 @@ try
     }
 
     Console.WriteLine("PASS: device trust pins first-seen keys");
+
+    using var concurrentIdentityA = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceA");
+    using var concurrentIdentityB = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceB");
+    var concurrentTrustPath = Path.Combine(
+        Path.GetTempPath(),
+        $"magnet-trust-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        var firstStore = DeviceTrustStore.CreatePersistentForTests(concurrentTrustPath);
+        var secondStore = DeviceTrustStore.CreatePersistentForTests(concurrentTrustPath);
+        var firstTask = Task.Run(() => firstStore.TrustOrValidate(
+            "ConcurrentTestDeviceA",
+            concurrentIdentityA.PublicKeyFingerprint));
+        var secondTask = Task.Run(() => secondStore.TrustOrValidate(
+            "ConcurrentTestDeviceB",
+            concurrentIdentityB.PublicKeyFingerprint));
+        var results = await Task.WhenAll(firstTask, secondTask);
+
+        if (!results[0] ||
+            !results[1] ||
+            !firstStore.TrustOrValidate("ConcurrentTestDeviceA", concurrentIdentityA.PublicKeyFingerprint) ||
+            !firstStore.TrustOrValidate("ConcurrentTestDeviceB", concurrentIdentityB.PublicKeyFingerprint) ||
+            !secondStore.TrustOrValidate("ConcurrentTestDeviceA", concurrentIdentityA.PublicKeyFingerprint) ||
+            !secondStore.TrustOrValidate("ConcurrentTestDeviceB", concurrentIdentityB.PublicKeyFingerprint))
+        {
+            throw new InvalidOperationException("Concurrent trust stores did not preserve both device pins.");
+        }
+
+        Console.WriteLine("PASS: concurrent trust stores merge device pins");
+    }
+    finally
+    {
+        foreach (var path in new[] { concurrentTrustPath, concurrentTrustPath + ".lock" })
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch
+            {
+                // Best-effort test file cleanup.
+            }
+        }
+    }
+
+    var persistentKeyName = $"MagnetPersistTest-{Guid.NewGuid():N}";
+    try
+    {
+        string firstFingerprint;
+        using (var firstIdentity = DeviceIdentity.LoadOrCreatePersistent(persistentKeyName))
+        {
+            firstFingerprint = firstIdentity.PublicKeyFingerprint;
+        }
+
+        string reloadedFingerprint;
+        using (var reloadedIdentity = DeviceIdentity.LoadOrCreatePersistent(persistentKeyName))
+        {
+            reloadedFingerprint = reloadedIdentity.PublicKeyFingerprint;
+        }
+
+        if (firstFingerprint != reloadedFingerprint)
+        {
+            throw new InvalidOperationException("Reloading a persistent device identity changed its public key.");
+        }
+
+        Console.WriteLine("PASS: persistent device identity survives restart");
+    }
+    finally
+    {
+        try
+        {
+            if (CngKey.Exists(persistentKeyName))
+            {
+                using var testKey = CngKey.Open(persistentKeyName);
+                testKey.Delete();
+            }
+        }
+        catch
+        {
+            // Best-effort test key cleanup.
+        }
+    }
+
     Console.WriteLine("Network smoke test passed.");
     return 0;
 }
