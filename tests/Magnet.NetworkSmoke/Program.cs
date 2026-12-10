@@ -485,6 +485,28 @@ try
 
     Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
 
+    using var failedEtaNetwork = new NetworkService(
+        null,
+        "Failed ETA Test",
+        mriTechEnabled: true,
+        DeviceIdentity.CreateEphemeralForTests("FailedEtaTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var failedEtaViewModel = new MainViewModel(failedEtaNetwork, new UserPreferences());
+    var deliveredExistingEta = CreateEta("*");
+    failedEtaViewModel.AddMessage(deliveredExistingEta);
+    await failedEtaViewModel.SendScanEtaAsync(5);
+    var undeliveredEta = failedEtaViewModel.Messages.OfType<ChatMessageModel>().LastOrDefault();
+    if (deliveredExistingEta.IsEtaSuperseded ||
+        undeliveredEta is null ||
+        !undeliveredEta.IsEtaDeliveryFailed ||
+        undeliveredEta.EtaCountdownText != "" ||
+        undeliveredEta.QuickTitleText != "SCAN ETA NOT DELIVERED")
+    {
+        throw new InvalidOperationException("An undelivered ETA must not replace or count down over the prior countdown.");
+    }
+
+    Console.WriteLine("PASS: undelivered scan ETAs do not replace active countdowns");
+
     if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
         parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||
         UpdateService.TryParseReleaseVersion("v0.3.0-beta", out _) ||

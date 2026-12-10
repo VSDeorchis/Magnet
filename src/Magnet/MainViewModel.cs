@@ -133,9 +133,9 @@ public sealed class MainViewModel : ObservableObject
         await _network.StartAsync();
     }
 
-    public void AddMessage(ChatMessageModel message)
+    public void AddMessage(ChatMessageModel message, bool supersedeEtas = true)
     {
-        if (message.EtaEndsAt is not null)
+        if (supersedeEtas && message.EtaEndsAt is not null)
         {
             SupersedePriorEtas(message, Messages.Count);
         }
@@ -341,7 +341,8 @@ public sealed class MainViewModel : ObservableObject
         if (targetPeerIds.Count == 0)
         {
             model.DeliveryStatus = "Not sent — no other users detected online";
-            AddMessage(model);
+            model.MarkEtaDeliveryFailed();
+            AddMessage(model, supersedeEtas: false);
             ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
             return false;
         }
@@ -352,7 +353,7 @@ public sealed class MainViewModel : ObservableObject
             model.AcknowledgmentStatus = $"Waiting for acknowledgment (0/{targetPeerIds.Count})";
         }
 
-        AddMessage(model);
+        AddMessage(model, supersedeEtas: false);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
         var result = await _network.SendChatAsync(message, targetPeerIds);
@@ -362,6 +363,18 @@ public sealed class MainViewModel : ObservableObject
             var sent when result.Failed == 0 => $"Sent to {sent} recipient{(sent == 1 ? "" : "s")}",
             var sent => $"Sent to {sent}; failed for {result.Failed}"
         };
+
+        if (model.EtaEndsAt is not null)
+        {
+            if (result.Sent > 0)
+            {
+                SupersedePriorEtas(model, Messages.IndexOf(model));
+            }
+            else
+            {
+                model.MarkEtaDeliveryFailed();
+            }
+        }
 
         if (requiresAcknowledgment)
         {

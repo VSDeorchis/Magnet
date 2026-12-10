@@ -7,6 +7,7 @@ public sealed class ChatMessageModel : ConversationEntryModel
     private bool _canAcknowledge;
     private bool _acknowledged;
     private bool _etaSuperseded;
+    private bool _etaDeliveryFailed;
 
     public required string Id { get; init; }
     public required string SenderId { get; init; }
@@ -62,7 +63,7 @@ public sealed class ChatMessageModel : ConversationEntryModel
     {
         get
         {
-            if (EtaEndsAt is null || IsEtaSuperseded)
+            if (EtaEndsAt is null || IsEtaSuperseded || IsEtaDeliveryFailed)
             {
                 return "";
             }
@@ -97,10 +98,25 @@ public sealed class ChatMessageModel : ConversationEntryModel
         }
     }
 
+    public bool IsEtaDeliveryFailed
+    {
+        get => _etaDeliveryFailed;
+        private set
+        {
+            if (SetProperty(ref _etaDeliveryFailed, value))
+            {
+                OnPropertyChanged(nameof(EtaCountdownText));
+                OnPropertyChanged(nameof(QuickTitleText));
+            }
+        }
+    }
+
     public string EtaSupersededText => IsEtaSuperseded ? "Superseded by a newer scan ETA" : "";
     public string QuickTitleText => EtaEndsAt is null
         ? "URGENT MRI WORKFLOW"
-        : IsEtaSuperseded ? "SCAN ETA SUPERSEDED" : "REMAINING SCAN TIME";
+        : IsEtaDeliveryFailed
+            ? "SCAN ETA NOT DELIVERED"
+            : IsEtaSuperseded ? "SCAN ETA SUPERSEDED" : "REMAINING SCAN TIME";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
     public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
 
@@ -115,6 +131,14 @@ public sealed class ChatMessageModel : ConversationEntryModel
         if (EtaEndsAt is not null)
         {
             IsEtaSuperseded = true;
+        }
+    }
+
+    public void MarkEtaDeliveryFailed()
+    {
+        if (EtaEndsAt is not null)
+        {
+            IsEtaDeliveryFailed = true;
         }
     }
 
