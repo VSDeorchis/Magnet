@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5617A504-AE67-47F0-9F5D-584AE28B763C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Magnet", "src\Magnet\Magnet.csproj", "{9ED34E9A-69C1-4774-9967-999B54ACDCC0}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{A56F2B74-B0B5-42BB-9383-3F503FC2CA9A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Magnet.NetworkSmoke", "tests\Magnet.NetworkSmoke\Magnet.NetworkSmoke.csproj", "{A76626CE-1192-40C4-BA03-F450444C21C8}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9ED34E9A-69C1-4774-9967-999B54ACDCC0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9ED34E9A-69C1-4774-9967-999B54ACDCC0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9ED34E9A-69C1-4774-9967-999B54ACDCC0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9ED34E9A-69C1-4774-9967-999B54ACDCC0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A76626CE-1192-40C4-BA03-F450444C21C8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A76626CE-1192-40C4-BA03-F450444C21C8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A76626CE-1192-40C4-BA03-F450444C21C8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A76626CE-1192-40C4-BA03-F450444C21C8}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9ED34E9A-69C1-4774-9967-999B54ACDCC0} = {5617A504-AE67-47F0-9F5D-584AE28B763C}
+		{A76626CE-1192-40C4-BA03-F450444C21C8} = {A56F2B74-B0B5-42BB-9383-3F503FC2CA9A}
+	EndGlobalSection
+EndGlobal

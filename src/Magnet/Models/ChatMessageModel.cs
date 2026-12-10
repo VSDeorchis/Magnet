@@ -1,0 +1,93 @@
+namespace Magnet.Models;
+
+public sealed class ChatMessageModel : ObservableObject
+{
+    private string _deliveryStatus = "";
+    private string _acknowledgmentStatus = "";
+    private bool _canAcknowledge;
+    private bool _acknowledged;
+
+    public required string Id { get; init; }
+    public required string SenderId { get; init; }
+    public required string SenderName { get; init; }
+    public required string RecipientId { get; init; }
+    public required string Body { get; init; }
+    public required DateTimeOffset SentAt { get; init; }
+    public bool IsMine { get; init; }
+    public bool IsDirect { get; init; }
+    public bool IsQuickAction { get; init; }
+    public bool RequiresAcknowledgment { get; init; }
+    public bool IsSystemMessage { get; init; }
+    public int ExpectedAcknowledgments { get; set; }
+    public HashSet<string> ExpectedAcknowledgmentIds { get; } = [];
+    public List<string> AcknowledgedBy { get; } = [];
+    public HashSet<string> AcknowledgedByIds { get; } = [];
+
+    public string TimestampText => SentAt.ToString("MMM d, yyyy  h:mm tt");
+    public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
+    public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
+
+    public string DeliveryStatus
+    {
+        get => _deliveryStatus;
+        set => SetProperty(ref _deliveryStatus, value);
+    }
+
+    public string AcknowledgmentStatus
+    {
+        get => _acknowledgmentStatus;
+        set => SetProperty(ref _acknowledgmentStatus, value);
+    }
+
+    public bool CanAcknowledge
+    {
+        get => _canAcknowledge;
+        set => SetProperty(ref _canAcknowledge, value);
+    }
+
+    public bool Acknowledged
+    {
+        get => _acknowledged;
+        set
+        {
+            if (SetProperty(ref _acknowledged, value))
+            {
+                OnPropertyChanged(nameof(AcknowledgmentStateText));
+            }
+        }
+    }
+
+    public string AcknowledgmentStateText => Acknowledged ? "Acknowledged" : "";
+
+    public static ChatMessageModel FromNetwork(ChatMessage message, bool isMine)
+    {
+        return new ChatMessageModel
+        {
+            Id = message.Id,
+            SenderId = message.SenderId,
+            SenderName = message.SenderName,
+            RecipientId = message.RecipientId,
+            Body = message.Body,
+            SentAt = message.SentAt.ToLocalTime(),
+            IsMine = isMine,
+            IsDirect = message.IsDirect,
+            IsQuickAction = message.IsQuickAction,
+            RequiresAcknowledgment = message.RequiresAcknowledgment,
+            CanAcknowledge = message.RequiresAcknowledgment && !isMine
+        };
+    }
+
+    public static ChatMessageModel System(string body)
+    {
+        return new ChatMessageModel
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            SenderId = "system",
+            SenderName = "Magnet",
+            RecipientId = "*",
+            Body = body,
+            SentAt = DateTimeOffset.Now,
+            IsSystemMessage = true
+        };
+    }
+}

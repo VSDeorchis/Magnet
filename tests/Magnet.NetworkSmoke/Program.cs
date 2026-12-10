@@ -1,0 +1,467 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Magnet.Models;
+using Magnet.Services;
+
+using var alice = new NetworkService(
+    null,
+    "Alice MRI",
+    mriTechEnabled: true,
+    DeviceIdentity.CreateEphemeralForTests("AliceTestDevice"),
+    DeviceTrustStore.CreateEphemeralForTests());
+using var bob = new NetworkService(
+    null,
+    "Bob Front Desk",
+    mriTechEnabled: false,
+    DeviceIdentity.CreateEphemeralForTests("BobTestDevice"),
+    DeviceTrustStore.CreateEphemeralForTests());
+
+var aliceSawBob = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var bobSawAlice = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var bobReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+var aliceReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+var aliceReceivedAck = new TaskCompletionSource<AckMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+alice.PeerDiscovered += (_, peer) =>
+{
+    if (peer.PeerId == bob.PeerId)
+    {
+        aliceSawBob.TrySetResult();
+    }
+};
+
+bob.PeerDiscovered += (_, peer) =>
+{
+    if (peer.PeerId == alice.PeerId)
+    {
+        bobSawAlice.TrySetResult();
+    }
+};
+
+bob.ChatReceived += (_, message) =>
+{
+    if (message.SenderId == alice.PeerId)
+    {
+        bobReceivedChat.TrySetResult(message);
+    }
+};
+
+alice.ChatReceived += (_, message) => aliceReceivedChat.TrySetResult(message);
+
+alice.AcknowledgmentReceived += (_, acknowledgment) =>
+{
+    if (acknowledgment.AcknowledgedById == bob.PeerId)
+    {
+        aliceReceivedAck.TrySetResult(acknowledgment);
+    }
+};
+
+alice.Diagnostic += (_, message) => Console.Error.WriteLine($"alice: {message}");
+bob.Diagnostic += (_, message) => Console.Error.WriteLine($"bob: {message}");
+
+try
+{
+    await alice.StartAsync();
+    await bob.StartAsync();
+
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    await Task.WhenAll(aliceSawBob.Task, bobSawAlice.Task).WaitAsync(timeout.Token);
+    Console.WriteLine("PASS: peers discovered each other");
+
+    var chat = new ChatMessage
+    {
+        SenderId = alice.PeerId,
+        SenderName = "Alice MRI",
+        RecipientId = bob.PeerId,
+        Body = "Ready for next patient",
+        Kind = "ready",
+        RequiresAcknowledgment = true,
+        SentAt = DateTimeOffset.Now
+    };
+
+    SendResult sendResult = default;
+    while (!timeout.IsCancellationRequested)
+    {
+        sendResult = await alice.SendChatAsync(chat, [bob.PeerId]);
+        if (sendResult.Sent == 1)
+        {
+            break;
+        }
+
+        await Task.Delay(500, timeout.Token);
+    }
+
+    if (sendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("Alice could not send the encrypted chat frame to Bob.");
+    }
+
+    var received = await bobReceivedChat.Task.WaitAsync(timeout.Token);
+    if (received.Body != chat.Body || received.Id != chat.Id || !received.RequiresAcknowledgment)
+    {
+        throw new InvalidOperationException("Bob received a corrupted or incorrect message.");
+    }
+
+    Console.WriteLine("PASS: encrypted direct chat frame delivered");
+
+    var acknowledgment = new AckMessage
+    {
+        MessageId = received.Id,
+        AcknowledgedById = bob.PeerId,
+        AcknowledgedByName = "Bob Front Desk",
+        AcknowledgedAt = DateTimeOffset.Now
+    };
+
+    if (!await bob.SendAcknowledgmentAsync(acknowledgment, alice.PeerId))
+    {
+        throw new InvalidOperationException("Bob could not send the acknowledgment to Alice.");
+    }
+
+    var receivedAck = await aliceReceivedAck.Task.WaitAsync(timeout.Token);
+    if (receivedAck.MessageId != chat.Id)
+    {
+        throw new InvalidOperationException("Alice received an acknowledgment for the wrong message.");
+    }
+
+    Console.WriteLine("PASS: acknowledgment delivered");
+
+    var forgedChat = new ChatMessage
+    {
+        SenderId = "mallory-forged-id",
+        SenderName = "Mallory",
+        RecipientId = alice.PeerId,
+        Body = "Forged message",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var forgedSendResult = await bob.SendChatAsync(forgedChat, [alice.PeerId]);
+    if (forgedSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The forged-frame probe could not be sent.");
+    }
+
+    try
+    {
+        await aliceReceivedChat.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        throw new InvalidOperationException("Alice accepted a chat whose sender did not match the connection peer.");
+    }
+    catch (TimeoutException)
+    {
+        Console.WriteLine("PASS: forged sender identity rejected");
+    }
+
+    var spoofedNameChat = new ChatMessage
+    {
+        SenderId = bob.PeerId,
+        SenderName = "Alice MRI",
+        RecipientId = alice.PeerId,
+        Body = "Name spoofing probe",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var spoofedNameSendResult = await bob.SendChatAsync(spoofedNameChat, [alice.PeerId]);
+    if (spoofedNameSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The display-name probe could not be sent.");
+    }
+
+    var normalizedNameChat = await aliceReceivedChat.Task.WaitAsync(timeout.Token);
+    if (normalizedNameChat.SenderName != "Bob Front Desk")
+    {
+        throw new InvalidOperationException("Alice accepted a spoofed chat display name.");
+    }
+
+    aliceReceivedAck = new TaskCompletionSource<AckMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var spoofedNameAcknowledgment = new AckMessage
+    {
+        MessageId = chat.Id,
+        AcknowledgedById = bob.PeerId,
+        AcknowledgedByName = "Alice MRI",
+        AcknowledgedAt = DateTimeOffset.Now
+    };
+
+    if (!await bob.SendAcknowledgmentAsync(spoofedNameAcknowledgment, alice.PeerId))
+    {
+        throw new InvalidOperationException("The acknowledgment display-name probe could not be sent.");
+    }
+
+    var normalizedNameAcknowledgment = await aliceReceivedAck.Task.WaitAsync(timeout.Token);
+    if (normalizedNameAcknowledgment.AcknowledgedByName != "Bob Front Desk")
+    {
+        throw new InvalidOperationException("Alice accepted a spoofed acknowledgment display name.");
+    }
+
+    Console.WriteLine("PASS: authenticated peer display names are enforced");
+
+    aliceReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var aliceSawBobRename = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    alice.PeerChanged += (_, peer) =>
+    {
+        if (peer.PeerId == bob.PeerId)
+        {
+            aliceSawBobRename.TrySetResult(peer.DisplayName);
+        }
+    };
+    await bob.UpdateIdentityAsync("Bob Updated", mriTechEnabled: false);
+    if (await aliceSawBobRename.Task.WaitAsync(timeout.Token) != "Bob Updated")
+    {
+        throw new InvalidOperationException("Alice's roster was not notified of Bob's updated display name.");
+    }
+    var renamedPeerChat = new ChatMessage
+    {
+        SenderId = bob.PeerId,
+        SenderName = "Bob Front Desk",
+        RecipientId = alice.PeerId,
+        Body = "Renamed peer probe",
+        SentAt = DateTimeOffset.Now
+    };
+
+    var renamedPeerSendResult = await bob.SendChatAsync(renamedPeerChat, [alice.PeerId]);
+    if (renamedPeerSendResult.Sent != 1)
+    {
+        throw new InvalidOperationException("The renamed-peer probe could not be sent.");
+    }
+
+    var receivedRenamedPeerChat = await aliceReceivedChat.Task.WaitAsync(timeout.Token);
+    if (receivedRenamedPeerChat.SenderName != "Bob Updated")
+    {
+        throw new InvalidOperationException("Alice did not receive Bob's updated authenticated display name.");
+    }
+
+    Console.WriteLine("PASS: display-name updates propagate on authenticated connections");
+
+    using var originalIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
+    using var replacementIdentity = DeviceIdentity.CreateEphemeralForTests("SharedTestDevice");
+    using var otherIdentity = DeviceIdentity.CreateEphemeralForTests("OtherTestDevice");
+    var trustStore = DeviceTrustStore.CreateEphemeralForTests();
+    if (!trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        !trustStore.TrustOrValidate("SharedTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
+        !trustStore.TrustOrValidate("OtherTestDevice", originalIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("SharedTestDevice", replacementIdentity.PublicKeyFingerprint) ||
+        trustStore.TrustOrValidate("OtherTestDevice", otherIdentity.PublicKeyFingerprint))
+    {
+        throw new InvalidOperationException("Device trust-on-first-use validation behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: device trust pins keys across device renames");
+
+    using var concurrentIdentityA = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceA");
+    using var concurrentIdentityB = DeviceIdentity.CreateEphemeralForTests("ConcurrentTestDeviceB");
+    var concurrentTrustPath = Path.Combine(
+        Path.GetTempPath(),
+        $"magnet-trust-test-{Guid.NewGuid():N}.json");
+    try
+    {
+        var firstStore = DeviceTrustStore.CreatePersistentForTests(concurrentTrustPath);
+        var secondStore = DeviceTrustStore.CreatePersistentForTests(concurrentTrustPath);
+        var firstTask = Task.Run(() => firstStore.TrustOrValidate(
+            "ConcurrentTestDeviceA",
+            concurrentIdentityA.PublicKeyFingerprint));
+        var secondTask = Task.Run(() => secondStore.TrustOrValidate(
+            "ConcurrentTestDeviceB",
+            concurrentIdentityB.PublicKeyFingerprint));
+        var results = await Task.WhenAll(firstTask, secondTask);
+
+        if (!results[0] ||
+            !results[1] ||
+            !firstStore.TrustOrValidate("ConcurrentTestDeviceA", concurrentIdentityA.PublicKeyFingerprint) ||
+            !firstStore.TrustOrValidate("ConcurrentTestDeviceB", concurrentIdentityB.PublicKeyFingerprint) ||
+            !secondStore.TrustOrValidate("ConcurrentTestDeviceA", concurrentIdentityA.PublicKeyFingerprint) ||
+            !secondStore.TrustOrValidate("ConcurrentTestDeviceB", concurrentIdentityB.PublicKeyFingerprint))
+        {
+            throw new InvalidOperationException("Concurrent trust stores did not preserve both device pins.");
+        }
+
+        Console.WriteLine("PASS: concurrent trust stores merge device pins");
+    }
+    finally
+    {
+        foreach (var path in new[] { concurrentTrustPath, concurrentTrustPath + ".lock" })
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch
+            {
+                // Best-effort test file cleanup.
+            }
+        }
+    }
+
+    var persistentKeyName = $"MagnetPersistTest-{Guid.NewGuid():N}";
+    try
+    {
+        string firstFingerprint;
+        using (var firstIdentity = DeviceIdentity.LoadOrCreatePersistent(persistentKeyName))
+        {
+            firstFingerprint = firstIdentity.PublicKeyFingerprint;
+        }
+
+        string reloadedFingerprint;
+        using (var reloadedIdentity = DeviceIdentity.LoadOrCreatePersistent(persistentKeyName))
+        {
+            reloadedFingerprint = reloadedIdentity.PublicKeyFingerprint;
+        }
+
+        if (firstFingerprint != reloadedFingerprint)
+        {
+            throw new InvalidOperationException("Reloading a persistent device identity changed its public key.");
+        }
+
+        Console.WriteLine("PASS: persistent device identity survives restart");
+    }
+    finally
+    {
+        try
+        {
+            if (CngKey.Exists(persistentKeyName))
+            {
+                using var testKey = CngKey.Open(persistentKeyName);
+                testKey.Delete();
+            }
+        }
+        catch
+        {
+            // Best-effort test key cleanup.
+        }
+    }
+
+    using var signingIdentity = DeviceIdentity.CreateEphemeralForTests("SigningTestDevice");
+    using var wrongIdentity = DeviceIdentity.CreateEphemeralForTests("WrongSigningTestDevice");
+    var peerProof = signingIdentity.SignPeerId("test-peer");
+    if (!DeviceIdentity.VerifyPeerIdSignature(signingIdentity.Certificate, "test-peer", peerProof) ||
+        DeviceIdentity.VerifyPeerIdSignature(signingIdentity.Certificate, "other-peer", peerProof) ||
+        DeviceIdentity.VerifyPeerIdSignature(wrongIdentity.Certificate, "test-peer", peerProof))
+    {
+        throw new InvalidOperationException("Device peer identity proof validation behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: device peer identity proofs verify correctly");
+
+    if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
+        parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||
+        UpdateService.TryParseReleaseVersion("v0.3.0-beta", out _) ||
+        !UpdateService.TryParseReleaseVersion("0.2.1", out _))
+    {
+        throw new InvalidOperationException("Release version parsing behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: release update versions parse correctly");
+
+    var updateTestRoot = Path.Combine(Path.GetTempPath(), $"magnet-update-test-{Guid.NewGuid():N}");
+    try
+    {
+        var updateBytes = Encoding.UTF8.GetBytes("test magnet update payload");
+        var updateHash = Convert.ToHexString(SHA256.HashData(updateBytes));
+        var updateStatePath = Path.Combine(updateTestRoot, "update-state.json");
+        var updateDirectory = Path.Combine(updateTestRoot, "updates");
+        Directory.CreateDirectory(updateDirectory);
+        var supersededUpdatePath = Path.Combine(updateDirectory, "Magnet-9.9.8.exe");
+        File.WriteAllBytes(supersededUpdatePath, Encoding.UTF8.GetBytes("superseded update payload"));
+        File.WriteAllText(updateStatePath, JsonSerializer.Serialize(new
+        {
+            StagedVersion = "9.9.8",
+            StagedExecutablePath = supersededUpdatePath
+        }));
+        using var updateHandler = new FakeUpdateReleaseHandler(updateBytes, updateHash);
+        using var updateService = new UpdateService(
+            new Version(0, 1, 0),
+            updateStatePath,
+            updateDirectory,
+            updateHandler);
+        UpdateReadyEventArgs? readyEvent = null;
+        updateService.UpdateReady += (_, args) => readyEvent = args;
+
+        await updateService.CheckForUpdatesAsync();
+        var stagedFiles = Directory.Exists(Path.Combine(updateTestRoot, "updates"))
+            ? Directory.GetFiles(Path.Combine(updateTestRoot, "updates"), "Magnet-9.9.9.exe")
+            : [];
+        if (readyEvent?.Version != "9.9.9" ||
+            stagedFiles.Length != 1 ||
+            File.Exists(supersededUpdatePath) ||
+            !File.ReadAllBytes(stagedFiles[0]).SequenceEqual(updateBytes) ||
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(stagedFiles[0]))) != updateHash)
+        {
+            throw new InvalidOperationException("The verified update was not staged correctly.");
+        }
+
+        Console.WriteLine("PASS: update release downloads verify and stage correctly");
+    }
+    finally
+    {
+        try
+        {
+            if (Directory.Exists(updateTestRoot))
+            {
+                Directory.Delete(updateTestRoot, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort test directory cleanup.
+        }
+    }
+
+    Console.WriteLine("Network smoke test passed.");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"FAIL: {ex.Message}");
+    return 1;
+}
+
+sealed class FakeUpdateReleaseHandler(byte[] updateBytes, string updateHash) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri?.ToString() ?? "";
+        if (url == "https://api.github.com/repos/VSDeorchis/Magnet/releases/latest")
+        {
+            const string json = """
+{
+  "tag_name": "v9.9.9",
+  "assets": [
+    {
+      "name": "Magnet.exe",
+      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe"
+    },
+    {
+      "name": "Magnet.exe.sha256",
+      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe.sha256"
+    }
+  ]
+}
+""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
+
+        if (url.EndsWith("/Magnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(updateBytes)
+            });
+        }
+
+        if (url.EndsWith("/Magnet.exe.sha256", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(updateHash, Encoding.UTF8, "text/plain")
+            });
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+}
