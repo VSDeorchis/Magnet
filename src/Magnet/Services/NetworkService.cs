@@ -41,6 +41,7 @@ public sealed class NetworkService : IDisposable
 
     private readonly DeviceIdentity _deviceIdentity;
     private readonly DeviceTrustStore _deviceTrustStore;
+    private readonly List<(byte[] Address, byte[] Mask)> _localNetworks = GetLocalIPv4Networks();
 
     private UdpClient? _discoveryClient;
     private TcpListener? _listener;
@@ -278,7 +279,7 @@ public sealed class NetworkService : IDisposable
         {
             var tcpClient = await listener.AcceptTcpClientAsync(_shutdown.Token);
             var remoteAddress = (tcpClient.Client.RemoteEndPoint as IPEndPoint)?.Address;
-            if (remoteAddress is null || !TryTrackHandshake(remoteAddress))
+            if (remoteAddress is null || !IsLocalLanAddress(remoteAddress) || !TryTrackHandshake(remoteAddress))
             {
                 tcpClient.Dispose();
                 continue;
@@ -769,6 +770,62 @@ public sealed class NetworkService : IDisposable
         }
 
         return endpoints;
+    }
+
+    private bool IsLocalLanAddress(IPAddress address)
+    {
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily != AddressFamily.InterNetwork)
+        {
+            return false;
+        }
+
+        var candidateBytes = address.GetAddressBytes();
+        foreach (var network in _localNetworks)
+        {
+            if (candidateBytes.Length != network.Address.Length || candidateBytes.Length != network.Mask.Length)
+            {
+                continue;
+            }
+
+            var matches = true;
+            for (var index = 0; index < candidateBytes.Length; index++)
+            {
+                if ((candidateBytes[index] & network.Mask[index]) != (network.Address[index] & network.Mask[index]))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<(byte[] Address, byte[] Mask)> GetLocalIPv4Networks()
+    {
+        var networks = new List<(byte[] Address, byte[] Mask)>();
+        foreach (var networkInterface in GetIPv4Interfaces())
+        {
+            foreach (var unicast in networkInterface.GetIPProperties().UnicastAddresses)
+            {
+                if (unicast.Address.AddressFamily == AddressFamily.InterNetwork && unicast.IPv4Mask is not null)
+                {
+                    networks.Add((unicast.Address.GetAddressBytes(), unicast.IPv4Mask.GetAddressBytes()));
+                }
+            }
+        }
+
+        return networks;
     }
 
     private static IEnumerable<NetworkInterface> GetIPv4Interfaces()
