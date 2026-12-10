@@ -135,24 +135,15 @@ public sealed class NetworkService : IDisposable
 
     public async Task<SendResult> SendChatAsync(ChatMessage message, IReadOnlyCollection<string> targetPeerIds)
     {
-        var sent = 0;
-        var failed = 0;
-        var deliveredPeerIds = new List<string>();
+        var orderedPeerIds = targetPeerIds.Distinct().ToList();
+        var results = await Task.WhenAll(orderedPeerIds.Select(async peerId =>
+            (peerId, delivered: await SendToPeerAsync(peerId, message))));
 
-        foreach (var peerId in targetPeerIds.Distinct())
-        {
-            if (await SendToPeerAsync(peerId, message))
-            {
-                sent++;
-                deliveredPeerIds.Add(peerId);
-            }
-            else
-            {
-                failed++;
-            }
-        }
-
-        return new SendResult(sent, failed, deliveredPeerIds);
+        var deliveredPeerIds = results
+            .Where(result => result.delivered)
+            .Select(result => result.peerId)
+            .ToList();
+        return new SendResult(deliveredPeerIds.Count, results.Length - deliveredPeerIds.Count, deliveredPeerIds);
     }
 
     public Task<bool> SendAcknowledgmentAsync(AckMessage acknowledgment, string recipientPeerId)

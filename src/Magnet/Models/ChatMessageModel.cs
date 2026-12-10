@@ -13,6 +13,7 @@ public sealed class ChatMessageModel : ObservableObject
     public required string RecipientId { get; init; }
     public required string Body { get; init; }
     public required DateTimeOffset SentAt { get; init; }
+    public DateTimeOffset? EtaEndsAt { get; init; }
     public bool IsMine { get; init; }
     public bool IsDirect { get; init; }
     public bool IsQuickAction { get; init; }
@@ -24,8 +25,72 @@ public sealed class ChatMessageModel : ObservableObject
     public HashSet<string> AcknowledgedByIds { get; } = [];
 
     public string TimestampText => SentAt.ToString("MMM d, yyyy  h:mm tt");
+    public string RelativeTimestampText
+    {
+        get
+        {
+            var elapsed = DateTimeOffset.Now - SentAt;
+            if (elapsed < TimeSpan.FromMinutes(1))
+            {
+                return "Just now";
+            }
+
+            if (elapsed < TimeSpan.FromHours(1))
+            {
+                var minutes = (int)Math.Floor(elapsed.TotalMinutes);
+                return minutes == 1 ? "1 minute ago" : $"{minutes} minutes ago";
+            }
+
+            if (elapsed < TimeSpan.FromDays(1))
+            {
+                var hours = (int)Math.Floor(elapsed.TotalHours);
+                return hours == 1 ? "1 hour ago" : $"{hours} hours ago";
+            }
+
+            if (elapsed < TimeSpan.FromDays(2))
+            {
+                return "Yesterday";
+            }
+
+            var days = (int)Math.Floor(elapsed.TotalDays);
+            return $"{days} days ago";
+        }
+    }
+
+    public string EtaCountdownText
+    {
+        get
+        {
+            if (EtaEndsAt is null)
+            {
+                return "";
+            }
+
+            var remainingSeconds = Math.Max(
+                0,
+                (int)Math.Ceiling((EtaEndsAt.Value - DateTimeOffset.Now).TotalSeconds));
+            var minutes = remainingSeconds / 60;
+            var seconds = remainingSeconds % 60;
+            if (minutes >= 60)
+            {
+                var hours = minutes / 60;
+                minutes %= 60;
+                return $"{hours}:{minutes:00}:{seconds:00} remaining";
+            }
+
+            return $"{minutes}:{seconds:00} remaining";
+        }
+    }
+
+    public string QuickTitleText => EtaEndsAt is null ? "URGENT MRI WORKFLOW" : "REMAINING SCAN TIME";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
     public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
+
+    public void RefreshRelativeTimestamp()
+    {
+        OnPropertyChanged(nameof(RelativeTimestampText));
+        OnPropertyChanged(nameof(EtaCountdownText));
+    }
 
     public string DeliveryStatus
     {
@@ -61,6 +126,11 @@ public sealed class ChatMessageModel : ObservableObject
 
     public static ChatMessageModel FromNetwork(ChatMessage message, bool isMine)
     {
+        var etaMinutes = message.EtaMinutes.GetValueOrDefault();
+        var etaEndsAt = etaMinutes >= 1 && etaMinutes <= 480
+            ? DateTimeOffset.Now.AddMinutes(etaMinutes)
+            : (DateTimeOffset?)null;
+
         return new ChatMessageModel
         {
             Id = message.Id,
@@ -69,6 +139,7 @@ public sealed class ChatMessageModel : ObservableObject
             RecipientId = message.RecipientId,
             Body = message.Body,
             SentAt = message.SentAt.ToLocalTime(),
+            EtaEndsAt = etaEndsAt,
             IsMine = isMine,
             IsDirect = message.IsDirect,
             IsQuickAction = message.IsQuickAction,

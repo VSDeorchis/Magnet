@@ -64,6 +64,7 @@
                                 Click="MenuButton_Click">
                             <Button.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="Check for Updates…" Click="CheckUpdatesMenuItem_Click"/>
                                     <MenuItem Header="About Magnet" Click="AboutMenuItem_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
@@ -176,7 +177,7 @@
                             </Button.Template>
                         </Button>
                         <Button Content="In magnet" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Command="{Binding QuickActionCommand}" CommandParameter="inMagnet" Margin="0,0,7,0"/>
-                        <Button Content="Scan complete" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Command="{Binding QuickActionCommand}" CommandParameter="complete"/>
+                        <Button Content="ETA" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Command="{Binding QuickActionCommand}" CommandParameter="eta"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -209,6 +210,10 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Grid Margin="14,3">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
                                 <Border x:Name="Bubble"
                                         MaxWidth="315"
                                         HorizontalAlignment="Left"
@@ -218,13 +223,18 @@
                                         BorderBrush="#E2E8F0"
                                         BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock x:Name="Header"
-                                                   Text="{Binding HeaderText}"
-                                                   FontSize="10.5"
-                                                   Foreground="#64748B"
-                                                   Margin="0,0,0,4"/>
+                                        <StackPanel x:Name="Header" Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding SenderName}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#334155"/>
+                                            <TextBlock Text=" · " FontSize="10.5" Foreground="#94A3B8"/>
+                                            <TextBlock Text="{Binding TimestampText}"
+                                                       FontSize="10.5"
+                                                       Foreground="#64748B"/>
+                                        </StackPanel>
                                         <TextBlock x:Name="QuickTitle"
-                                                   Text="URGENT MRI WORKFLOW"
+                                                   Text="{Binding QuickTitleText}"
                                                    FontSize="10"
                                                    FontWeight="Bold"
                                                    Foreground="#92400E"
@@ -233,6 +243,12 @@
                                                    FontSize="13.5"
                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                    TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding EtaCountdownText}"
+                                                   FontSize="17"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#92400E"
+                                                   Margin="0,5,0,0"
+                                                   Visibility="{Binding EtaCountdownText, Converter={StaticResource StringToVisibility}}"/>
                                         <TextBlock Text="{Binding ConversationLabel}"
                                                    FontSize="10"
                                                    Foreground="#64748B"
@@ -274,12 +290,21 @@
                                                    Visibility="{Binding DeliveryStatus, Converter={StaticResource StringToVisibility}}"/>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="RelativeTimestamp"
+                                           Grid.Row="1"
+                                           Text="{Binding RelativeTimestampText}"
+                                           FontSize="9.5"
+                                           Foreground="#94A3B8"
+                                           Margin="13,2,0,0"
+                                           HorizontalAlignment="Left"/>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsMine}" Value="True">
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
                                     <Setter TargetName="Bubble" Property="Background" Value="#DBEAFE"/>
                                     <Setter TargetName="Bubble" Property="BorderBrush" Value="#BFDBFE"/>
+                                    <Setter TargetName="RelativeTimestamp" Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter TargetName="RelativeTimestamp" Property="Margin" Value="0,2,13,0"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsQuickAction}" Value="True">
                                     <Setter TargetName="Bubble" Property="Background" Value="#FEF3C7"/>
@@ -292,6 +317,8 @@
                                     <Setter TargetName="Bubble" Property="Background" Value="#F1F5F9"/>
                                     <Setter TargetName="Bubble" Property="BorderBrush" Value="#E2E8F0"/>
                                     <Setter TargetName="Header" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="RelativeTimestamp" Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter TargetName="RelativeTimestamp" Property="Margin" Value="0,2,0,0"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
@@ -391,9 +418,19 @@
                     </TextBox>
 
                     <Button Grid.Column="2"
-                            Content="Send"
+                            Width="38"
+                            Height="38"
+                            Padding="0"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Command="{Binding SendMessageCommand}"/>
+                            ToolTip="Send message"
+                            AutomationProperties.Name="Send message"
+                            Command="{Binding SendMessageCommand}">
+                        <Path Width="16"
+                              Height="16"
+                              Data="M16,2 L28,17 L20,17 L20,30 L12,30 L12,17 L4,17 Z"
+                              Fill="White"
+                              Stretch="Uniform"/>
+                    </Button>
                 </Grid>
             </Border>
 

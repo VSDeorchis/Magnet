@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Media;
+using System.Windows.Threading;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -11,6 +12,7 @@ public sealed class MainViewModel : ObservableObject
     private const int MaxRetainedMessagesPerAcknowledgmentState = 300;
 
     private readonly NetworkService _network;
+    private readonly DispatcherTimer _relativeTimeTimer;
     private UserPreferences _preferences;
     private string _draftMessage = "";
     private RosterItem _selectedRecipient;
@@ -44,6 +46,13 @@ public sealed class MainViewModel : ObservableObject
 
         Messages.CollectionChanged += (_, _) => HasMessages = Messages.Count > 0;
 
+        _relativeTimeTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _relativeTimeTimer.Tick += (_, _) => RefreshRelativeTimestamps();
+        _relativeTimeTimer.Start();
+
         _network.PeerDiscovered += (_, peer) => UpsertPeer(peer);
         _network.PeerChanged += (_, peer) => UpsertPeer(peer);
         _network.PeerDeparted += (_, peerId) => MarkPeerOffline(peerId);
@@ -70,6 +79,7 @@ public sealed class MainViewModel : ObservableObject
     public event EventHandler<string>? EmojiInsertRequested;
     public event EventHandler? ScrollToEndRequested;
     public event EventHandler? QuickMessageReceived;
+    public event EventHandler? ScanEtaPromptRequested;
 
     public UserPreferences Preferences => _preferences;
 
@@ -154,6 +164,14 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    private void RefreshRelativeTimestamps()
+    {
+        foreach (var message in Messages)
+        {
+            message.RefreshRelativeTimestamp();
+        }
+    }
+
     private static bool HasPendingAcknowledgment(ChatMessageModel message)
     {
         if (!message.RequiresAcknowledgment)
@@ -228,18 +246,30 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task SendQuickActionAsync(string? action)
     {
+        if (action == "eta")
+        {
+            ScanEtaPromptRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         var (body, kind, requiresAcknowledgment) = action switch
         {
             "ready" => ("Ready for next patient", "ready", true),
             "inMagnet" => ("Patient is in the magnet", "patientInMagnet", false),
-            "complete" => ("Scan complete", "scanComplete", false),
             _ => ("Ready for next patient", "ready", true)
         };
 
         await SendChatMessageAsync(body, kind, requiresAcknowledgment);
     }
 
-    private async Task<bool> SendChatMessageAsync(string body, string kind, bool requiresAcknowledgment)
+    public async Task SendScanEtaAsync(int etaMinutes)
+    {
+        etaMinutes = Math.Clamp(etaMinutes, 1, 480);
+        var body = $"Scan is estimated to complete in {etaMinutes} minute{(etaMinutes == 1 ? "" : "s")}.";
+        await SendChatMessageAsync(body, "scanEta", requiresAcknowledgment: false, etaMinutes);
+    }
+
+    private async Task<bool> SendChatMessageAsync(string body, string kind, bool requiresAcknowledgment, int? etaMinutes = null)
     {
         var targetPeerIds = GetTargetPeerIds().ToList();
         var message = new ChatMessage
@@ -250,6 +280,7 @@ public sealed class MainViewModel : ObservableObject
             Body = body,
             Kind = kind,
             RequiresAcknowledgment = requiresAcknowledgment,
+            EtaMinutes = etaMinutes,
             SentAt = DateTimeOffset.Now
         };
 

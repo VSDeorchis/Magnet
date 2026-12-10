@@ -127,6 +127,53 @@ try
 
     Console.WriteLine("PASS: acknowledgment delivered");
 
+    bobReceivedChat = new TaskCompletionSource<ChatMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var etaChat = new ChatMessage
+    {
+        SenderId = alice.PeerId,
+        SenderName = "Alice MRI",
+        RecipientId = bob.PeerId,
+        Body = "Scan is estimated to complete in 12 minutes.",
+        Kind = "scanEta",
+        EtaMinutes = 12,
+        SentAt = DateTimeOffset.Now
+    };
+
+    var etaSendResult = await alice.SendChatAsync(etaChat, [bob.PeerId]);
+    var receivedEta = await bobReceivedChat.Task.WaitAsync(timeout.Token);
+    if (etaSendResult.Sent != 1 ||
+        receivedEta.Kind != "scanEta" ||
+        receivedEta.EtaMinutes != 12 ||
+        receivedEta.Body != etaChat.Body)
+    {
+        throw new InvalidOperationException("Bob did not receive intact scan ETA metadata.");
+    }
+
+    Console.WriteLine("PASS: scan ETA metadata delivered");
+
+    var countdownWindowStart = DateTimeOffset.Now.AddMinutes(2);
+    var countdownModel = ChatMessageModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = alice.PeerId,
+            SenderName = "Alice MRI",
+            RecipientId = bob.PeerId,
+            Body = "Countdown origin probe",
+            Kind = "scanEta",
+            EtaMinutes = 2,
+            SentAt = DateTimeOffset.MaxValue
+        },
+        isMine: false);
+    var countdownWindowEnd = DateTimeOffset.Now.AddMinutes(2);
+    if (countdownModel.EtaEndsAt is null ||
+        countdownModel.EtaEndsAt < countdownWindowStart.AddSeconds(-1) ||
+        countdownModel.EtaEndsAt > countdownWindowEnd.AddSeconds(1))
+    {
+        throw new InvalidOperationException("Scan ETA countdowns do not use recipient-local time safely.");
+    }
+
+    Console.WriteLine("PASS: scan ETA countdowns use recipient-local time safely");
+
     var forgedChat = new ChatMessage
     {
         SenderId = "mallory-forged-id",
@@ -379,11 +426,13 @@ try
         UpdateReadyEventArgs? readyEvent = null;
         updateService.UpdateReady += (_, args) => readyEvent = args;
 
-        await updateService.CheckForUpdatesAsync();
+        var initialUpdateResult = await updateService.CheckForUpdatesAsync();
         var stagedFiles = Directory.Exists(Path.Combine(updateTestRoot, "updates"))
             ? Directory.GetFiles(Path.Combine(updateTestRoot, "updates"), "Magnet-9.9.9.exe")
             : [];
-        if (readyEvent?.Version != "9.9.9" ||
+        if (initialUpdateResult.Status != UpdateCheckStatus.UpdateStaged ||
+            initialUpdateResult.Version != "9.9.9" ||
+            readyEvent?.Version != "9.9.9" ||
             stagedFiles.Length != 1 ||
             File.Exists(supersededUpdatePath) ||
             !File.ReadAllBytes(stagedFiles[0]).SequenceEqual(updateBytes) ||
@@ -393,6 +442,17 @@ try
         }
 
         Console.WriteLine("PASS: update release downloads verify and stage correctly");
+
+        var skippedUpdateResult = await updateService.CheckForUpdatesAsync();
+        var forcedUpdateResult = await updateService.CheckForUpdatesAsync(force: true, announce: false);
+        if (skippedUpdateResult.Status != UpdateCheckStatus.CheckSkipped ||
+            forcedUpdateResult.Status != UpdateCheckStatus.UpdateAlreadyStaged ||
+            forcedUpdateResult.Version != "9.9.9")
+        {
+            throw new InvalidOperationException("Manual update forcing did not bypass the daily check correctly.");
+        }
+
+        Console.WriteLine("PASS: manual update checks force a new release lookup");
     }
     finally
     {

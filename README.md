@@ -10,17 +10,17 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 - Shows each detected user with an online/offline status light
 - Supports messages to **Everyone** or to one selected user
 - Authenticates devices without passwords using a persistent device certificate and mutual TLS 1.2/1.3
-- Shows date and time with every message
+- Shows date and time with every message, plus a live relative caption such as “5 minutes ago”
 - Includes an emoji picker; image/file transfer is intentionally not included
 - Keeps messages only in memory: closing Magnet permanently discards the conversation
 - Starts with an empty message area every time
 - Optional MRI Tech shortcuts:
   - **Ready for next patient** — prominent amber alert requiring recipient acknowledgment
   - **In magnet**
-  - **Scan complete**
+  - **ETA** — prompts for remaining scan minutes and shows recipients a live countdown to zero
 - Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
 - Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it
-- Checks GitHub Releases once per day for verified automatic updates
+- Checks GitHub Releases once per day for verified automatic updates; the **⋯** menu also has **Check for Updates** for an immediate check
 
 ## Running the portable app
 
@@ -37,7 +37,7 @@ When no other clients are reachable, the roster reports **“No other users dete
 
 By default, Magnet docks to the right edge of the screen using Windows' AppBar mechanism. Windows reserves that strip of workspace, so other windows maximize beside Magnet instead of covering it. To use Magnet as a movable floating window instead, open Preferences and clear **Dock to the right edge and reserve space for Magnet**.
 
-The title-bar **⋯** menu opens **About Magnet**, which shows the version, the full “MRI Appointment Gateway & Network Exchange Tool” name, developer attribution, and copyright year.
+The title-bar **⋯** menu opens **About Magnet**, which shows the version, the full “MRI Appointment Gateway & Network Exchange Tool” name, developer attribution, and copyright year. The same menu contains **Check for Updates**, which bypasses the once-daily automatic-check interval and reports the result in the conversation.
 
 ## Automatic updates
 
@@ -130,7 +130,7 @@ Run the two-peer local network smoke test with:
 dotnet run --project .\tests\Magnet.NetworkSmoke\Magnet.NetworkSmoke.csproj
 ```
 
-It starts two in-process peers, verifies LAN discovery, sends an encrypted “Ready for next patient” direct message, and verifies the acknowledgment path.
+It starts two in-process peers, verifies LAN discovery, sends encrypted workflow messages including scan ETA metadata, and verifies the acknowledgment and update-staging paths.
 
 ## Project layout
 
