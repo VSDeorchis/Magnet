@@ -37,6 +37,7 @@ public sealed class ChatMessage
     public string SenderName { get; set; } = "";
     public string SenderDeviceFingerprint { get; set; } = "";
     public string RecipientId { get; set; } = "*";
+    public string RecipientDeviceFingerprint { get; set; } = "";
     public string Body { get; set; } = "";
     public string Kind { get; set; } = "normal";
     public bool RequiresAcknowledgment { get; set; }

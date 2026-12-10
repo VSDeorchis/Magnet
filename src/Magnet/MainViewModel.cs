@@ -178,7 +178,18 @@ public sealed class MainViewModel : ObservableObject
         }
 
         return newer.RecipientId == "*" ||
-               string.Equals(newer.RecipientId, existing.RecipientId, StringComparison.Ordinal);
+               string.Equals(newer.RecipientId, existing.RecipientId, StringComparison.Ordinal) ||
+               SameEtaRecipientDevice(newer, existing);
+    }
+
+    private static bool SameEtaRecipientDevice(ChatMessageModel newer, ChatMessageModel existing)
+    {
+        return !string.IsNullOrWhiteSpace(newer.RecipientDeviceFingerprint) &&
+               !string.IsNullOrWhiteSpace(existing.RecipientDeviceFingerprint) &&
+               string.Equals(
+                   newer.RecipientDeviceFingerprint,
+                   existing.RecipientDeviceFingerprint,
+                   StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool SameEtaSender(ChatMessageModel newer, ChatMessageModel existing)
@@ -348,6 +359,7 @@ public sealed class MainViewModel : ObservableObject
             SenderName = _preferences.DisplayName,
             SenderDeviceFingerprint = _network.DeviceFingerprint,
             RecipientId = _selectedRecipient.IsEveryone ? "*" : _selectedRecipient.PeerId,
+            RecipientDeviceFingerprint = _selectedRecipient.IsEveryone ? "" : _selectedRecipient.DeviceFingerprint,
             Body = body,
             Kind = kind,
             RequiresAcknowledgment = requiresAcknowledgment,

@@ -420,7 +420,7 @@ try
         DeviceIdentity.CreateEphemeralForTests("ViewModelTestDevice"),
         DeviceTrustStore.CreateEphemeralForTests());
     var viewModel = new MainViewModel(viewModelNetwork, new UserPreferences());
-    ChatMessageModel CreateEta(string recipientId)
+    ChatMessageModel CreateEta(string recipientId, string recipientDeviceFingerprint = "")
     {
         return ChatMessageModel.FromNetwork(
             new ChatMessage
@@ -428,6 +428,7 @@ try
                 SenderId = "sender-one",
                 SenderName = "Alice MRI",
                 RecipientId = recipientId,
+                RecipientDeviceFingerprint = recipientDeviceFingerprint,
                 Body = "Scan ETA",
                 Kind = "scanEta",
                 EtaMinutes = 5,
@@ -524,6 +525,15 @@ try
     if (!beforeRestartEta.IsEtaSuperseded || afterRestartEta.IsEtaSuperseded)
     {
         throw new InvalidOperationException("A revised ETA from the same restarted device did not supersede the earlier countdown.");
+    }
+
+    var beforeRecipientRestartEta = CreateEta("recipient-before-restart", "stable-recipient-a");
+    viewModel.AddMessage(beforeRecipientRestartEta);
+    var afterRecipientRestartEta = CreateEta("recipient-after-restart", "stable-recipient-a");
+    viewModel.AddMessage(afterRecipientRestartEta);
+    if (!beforeRecipientRestartEta.IsEtaSuperseded || afterRecipientRestartEta.IsEtaSuperseded)
+    {
+        throw new InvalidOperationException("A revised direct ETA did not follow the recipient device across restart.");
     }
 
     Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
