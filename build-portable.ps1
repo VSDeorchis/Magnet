@@ -37,7 +37,7 @@ if ($null -eq $dotnetExe) {
     if (-not (Test-DotNetSdk $dotnetExe)) {
         Write-Host "The .NET SDK was not found. Downloading a private SDK copy for this build..."
         $installScript = Join-Path $repoRoot "dotnet-install.ps1"
-        Invoke-WebRequest -Uri "https://dot.net/v1/dotnet-install.ps1" -OutFile $installScript
+        Invoke-WebRequest -Uri "https://dot.net/v1/dotnet-install.ps1" -OutFile $installScript -UseBasicParsing
         & $installScript -Channel 8.0 -InstallDir (Join-Path $repoRoot ".dotnet") -NoPath
     }
 }
