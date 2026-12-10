@@ -24,6 +24,8 @@ public sealed class NetworkService : IDisposable
     private static readonly TimeSpan PresenceInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan ConnectRetryInterval = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan UnknownConnectionGrace = TimeSpan.FromSeconds(10);
+    private const int MaxPeerConnections = 32;
 
     private readonly SynchronizationContext? _uiContext;
     private readonly ConcurrentDictionary<string, PeerState> _peers = new();
@@ -288,6 +290,16 @@ public sealed class NetworkService : IDisposable
                     _ = RunAsyncSafely(() => ConnectToPeerAsync(state));
                 }
             }
+
+            foreach (var pair in _connections)
+            {
+                if (!_peers.ContainsKey(pair.Key) &&
+                    now - pair.Value.EstablishedUtc > UnknownConnectionGrace &&
+                    _connections.TryRemove(pair.Key, out var unknownConnection))
+                {
+                    unknownConnection.Dispose();
+                }
+            }
         }
     }
 
@@ -440,6 +452,11 @@ public sealed class NetworkService : IDisposable
     {
         lock (_connectionRegistrationLock)
         {
+            if (_connections.Count >= MaxPeerConnections)
+            {
+                return false;
+            }
+
             if (_connections.TryGetValue(connection.PeerId, out var existing) && existing.IsConnected)
             {
                 return false;
@@ -853,6 +870,7 @@ public sealed class NetworkService : IDisposable
         public string PeerId { get; }
         public TcpClient Client { get; }
         public SslStream Stream { get; }
+        public DateTime EstablishedUtc { get; } = DateTime.UtcNow;
         public bool IsConnected => !_disposed && Client.Connected;
 
         public async Task SendAsync(byte[] payload, CancellationToken cancellationToken)
