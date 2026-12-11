@@ -624,25 +624,7 @@ public sealed class MainViewModel : ObservableObject
             existing.IsOnline = true;
         }
 
-        UpdateScanStatusSenderNames(peer);
         RefreshPresenceState();
-    }
-
-    private void UpdateScanStatusSenderNames(PeerInfo peer)
-    {
-        foreach (var status in ScanStatuses)
-        {
-            var sameDevice = !string.IsNullOrWhiteSpace(peer.DeviceFingerprint) &&
-                             !string.IsNullOrWhiteSpace(status.SenderDeviceFingerprint) &&
-                             string.Equals(
-                                 peer.DeviceFingerprint,
-                                 status.SenderDeviceFingerprint,
-                                 StringComparison.OrdinalIgnoreCase);
-            if (sameDevice || status.SenderId == peer.PeerId)
-            {
-                status.SenderName = peer.DisplayName;
-            }
-        }
     }
 
     private void MarkPeerOffline(string peerId)
