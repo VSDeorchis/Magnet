@@ -518,12 +518,22 @@ try
         PeerId = "other-tech",
         DeviceFingerprint = colorIdentity
     };
+    var lightBubbleColor = UserColorService.BubbleColorFor(colorIdentity, useDarkTheme: false);
+    var repeatedLightBubbleColor = UserColorService.BubbleColorFor(colorIdentity, useDarkTheme: false);
+    var darkBubbleColor = UserColorService.BubbleColorFor(colorIdentity, useDarkTheme: true);
     var chatBrush = coloredChat.SenderColorBrush as SolidColorBrush;
+    var bubbleBrush = coloredChat.SenderBubbleBrush as SolidColorBrush;
+    var bubbleBorderBrush = coloredChat.SenderBubbleBorderBrush as SolidColorBrush;
     var rosterBrush = coloredRosterItem.UserColorBrush as SolidColorBrush;
     var scanBrush = otherTechStatus?.SenderColorBrush as SolidColorBrush;
     if (!lightUserColor.Equals(repeatedLightUserColor) ||
         lightUserColor.Equals(darkUserColor) ||
+        !lightBubbleColor.Equals(repeatedLightBubbleColor) ||
+        lightBubbleColor.Equals(darkBubbleColor) ||
         chatBrush is null ||
+        bubbleBrush is null ||
+        bubbleBorderBrush is null ||
+        bubbleBrush.Color.Equals(chatBrush.Color) ||
         rosterBrush is null ||
         scanBrush is null ||
         !chatBrush.Color.Equals(rosterBrush.Color) ||
@@ -665,6 +675,23 @@ try
         }
 
         Console.WriteLine("PASS: manual update checks force a new release lookup");
+
+        var failedStatePath = Path.Combine(updateTestRoot, "failed-update-state.json");
+        using var failedUpdateService = new UpdateService(
+            new Version(0, 1, 0),
+            failedStatePath,
+            Path.Combine(updateTestRoot, "failed-updates"),
+            new FailingUpdateReleaseHandler());
+        var firstFailure = await failedUpdateService.CheckForUpdatesAsync(force: true, announce: false);
+        var secondFailure = await failedUpdateService.CheckForUpdatesAsync(announce: false);
+        if (firstFailure.Status != UpdateCheckStatus.Failed ||
+            secondFailure.Status != UpdateCheckStatus.Failed ||
+            File.Exists(failedStatePath))
+        {
+            throw new InvalidOperationException("A failed update check incorrectly suppressed the next automatic retry.");
+        }
+
+        Console.WriteLine("PASS: failed update checks retry automatically");
     }
     finally
     {
@@ -690,32 +717,24 @@ catch (Exception ex)
     return 1;
 }
 
+sealed class FailingUpdateReleaseHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+    }
+}
+
 sealed class FakeUpdateReleaseHandler(byte[] updateBytes, string updateHash) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var url = request.RequestUri?.ToString() ?? "";
-        if (url == "https://api.github.com/repos/VSDeorchis/Magnet/releases/latest")
+        if (url == "https://github.com/VSDeorchis/Magnet/releases/latest")
         {
-            const string json = """
-{
-  "tag_name": "v9.9.9",
-  "assets": [
-    {
-      "name": "Magnet.exe",
-      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe"
-    },
-    {
-      "name": "Magnet.exe.sha256",
-      "browser_download_url": "https://github.com/VSDeorchis/Magnet/releases/download/v9.9.9/Magnet.exe.sha256"
-    }
-  ]
-}
-""";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            });
+            var response = new HttpResponseMessage(HttpStatusCode.Redirect);
+            response.Headers.Location = new Uri("https://github.com/VSDeorchis/Magnet/releases/tag/v9.9.9");
+            return Task.FromResult(response);
         }
 
         if (url.EndsWith("/Magnet.exe", StringComparison.OrdinalIgnoreCase))

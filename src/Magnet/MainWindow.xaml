@@ -298,8 +298,8 @@
                                         HorizontalAlignment="Left"
                                         Padding="11,9"
                                         CornerRadius="13"
-                                        Background="{DynamicResource SurfaceBrush}"
-                                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                                        Background="{Binding SenderBubbleBrush}"
+                                        BorderBrush="{Binding SenderBubbleBorderBrush}"
                                         BorderThickness="1">
                                     <StackPanel>
                                         <StackPanel x:Name="Header" Orientation="Horizontal" Margin="0,0,0,4">
@@ -379,8 +379,6 @@
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsMine}" Value="True">
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
-                                    <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource MineBubbleBrush}"/>
-                                    <Setter TargetName="Bubble" Property="BorderBrush" Value="{DynamicResource MineBubbleBorderBrush}"/>
                                     <Setter TargetName="RelativeTimestamp" Property="HorizontalAlignment" Value="Right"/>
                                     <Setter TargetName="RelativeTimestamp" Property="Margin" Value="0,2,13,0"/>
                                 </DataTrigger>

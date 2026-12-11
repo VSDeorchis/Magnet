@@ -7,7 +7,7 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 ## What it does
 
 - Discovers other Magnet users on the local office network without a server
-- Shows each detected user with an online/offline status light and a stable per-user color shared by the roster, message headers, and scan-status cards
+- Shows each detected user with an online/offline status light and a stable per-user color shared by the roster, chat bubbles, message headers, and scan-status cards
 - Supports messages to **Everyone** or to one selected user
 - Authenticates devices without passwords using a persistent device certificate and mutual TLS 1.2/1.3
 - Shows date and time with every message, plus a live relative caption such as “5 minutes ago”
