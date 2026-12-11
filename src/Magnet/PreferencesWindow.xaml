@@ -49,6 +49,11 @@
                           Margin="0,0,0,10">
                     <TextBlock Text="Dock to the right edge and reserve space for Magnet" TextWrapping="Wrap"/>
                 </CheckBox>
+                <CheckBox x:Name="StartWithWindowsCheck"
+                          FontSize="12.5"
+                          Margin="0,0,0,10">
+                    <TextBlock Text="Start Magnet automatically when I sign in to Windows" TextWrapping="Wrap"/>
+                </CheckBox>
                 <CheckBox x:Name="AlertSoundsCheck"
                           FontSize="12.5">
                     <TextBlock Text="Play an alert sound for MRI workflow messages" TextWrapping="Wrap"/>

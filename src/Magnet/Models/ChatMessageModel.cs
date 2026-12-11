@@ -1,3 +1,6 @@
+using System.Windows.Media;
+using Magnet.Services;
+
 namespace Magnet.Models;
 
 public sealed class ChatMessageModel : ConversationEntryModel
@@ -58,6 +61,11 @@ public sealed class ChatMessageModel : ConversationEntryModel
         }
     }
 
+    public string SenderIdentityKey => !string.IsNullOrWhiteSpace(SenderDeviceFingerprint)
+        ? SenderDeviceFingerprint.ToUpperInvariant()
+        : SenderId;
+    public Brush SenderColorBrush => UserColorService.BrushFor(SenderIdentityKey);
+
     public string QuickTitleText => IsQuickAction ? "URGENT MRI WORKFLOW" : "";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
     public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
@@ -65,6 +73,11 @@ public sealed class ChatMessageModel : ConversationEntryModel
     public void RefreshRelativeTimestamp()
     {
         OnPropertyChanged(nameof(RelativeTimestampText));
+    }
+
+    public void RefreshUserColor()
+    {
+        OnPropertyChanged(nameof(SenderColorBrush));
     }
 
     public string DeliveryStatus

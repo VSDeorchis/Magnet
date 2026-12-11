@@ -1,3 +1,6 @@
+using System.Windows.Media;
+using Magnet.Services;
+
 namespace Magnet.Models;
 
 public sealed class ScanEtaStatusModel : ObservableObject
@@ -22,6 +25,7 @@ public sealed class ScanEtaStatusModel : ObservableObject
     public string SenderIdentityKey => !string.IsNullOrWhiteSpace(SenderDeviceFingerprint)
         ? SenderDeviceFingerprint.ToUpperInvariant()
         : SenderId;
+    public Brush SenderColorBrush => UserColorService.BrushFor(SenderIdentityKey);
 
     public string CountdownText
     {
@@ -54,6 +58,11 @@ public sealed class ScanEtaStatusModel : ObservableObject
     public void RefreshCountdown()
     {
         OnPropertyChanged(nameof(CountdownText));
+    }
+
+    public void RefreshUserColor()
+    {
+        OnPropertyChanged(nameof(SenderColorBrush));
     }
 
     public static ScanEtaStatusModel? FromNetwork(ChatMessage message, bool isMine, string deliveryStatus = "")

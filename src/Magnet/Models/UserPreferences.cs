@@ -10,6 +10,7 @@ public sealed class UserPreferences
     public bool AlwaysOnTop { get; set; } = true;
     public bool DockToScreenRight { get; set; } = true;
     public bool PlayAlertSounds { get; set; } = true;
+    public bool StartWithWindows { get; set; }
 
     public UserPreferences Copy()
     {
@@ -20,7 +21,8 @@ public sealed class UserPreferences
             ShowMriTechFeatures = ShowMriTechFeatures,
             AlwaysOnTop = AlwaysOnTop,
             DockToScreenRight = DockToScreenRight,
-            PlayAlertSounds = PlayAlertSounds
+            PlayAlertSounds = PlayAlertSounds,
+            StartWithWindows = StartWithWindows
         };
     }
 }

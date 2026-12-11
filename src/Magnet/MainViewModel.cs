@@ -60,6 +60,7 @@ public sealed class MainViewModel : ObservableObject
         _network.PeerDeparted += (_, peerId) => MarkPeerOffline(peerId);
         _network.ChatReceived += (_, message) => ReceiveChat(message);
         _network.AcknowledgmentReceived += (_, acknowledgment) => ReceiveAcknowledgment(acknowledgment);
+        ThemeManager.ThemeChanged += (_, _) => RefreshUserColors();
     }
 
     public ObservableCollection<RosterItem> Roster { get; } = [];
@@ -192,6 +193,24 @@ public sealed class MainViewModel : ObservableObject
         return Messages.OfType<ChatMessageModel>();
     }
 
+    private void RefreshUserColors()
+    {
+        foreach (var item in Roster)
+        {
+            item.RefreshUserColor();
+        }
+
+        foreach (var message in ChatMessages())
+        {
+            message.RefreshUserColor();
+        }
+
+        foreach (var status in ScanStatuses)
+        {
+            status.RefreshUserColor();
+        }
+    }
+
     private void EnsureDateDivider(DateTime date)
     {
         var lastDivider = Messages.OfType<DateDividerModel>().LastOrDefault();
@@ -289,7 +308,7 @@ public sealed class MainViewModel : ObservableObject
                message.AcknowledgedBy.Count < message.ExpectedAcknowledgments;
     }
 
-    public bool ApplyPreferences(UserPreferences preferences)
+    public bool ApplyPreferences(UserPreferences preferences, bool applyStartupRegistration = false)
     {
         if (string.IsNullOrWhiteSpace(preferences.DisplayName))
         {
@@ -307,6 +326,7 @@ public sealed class MainViewModel : ObservableObject
             saved = false;
         }
 
+        var startupApplied = !applyStartupRegistration || StartupLaunchService.Apply(preferences.StartWithWindows);
         _network.UpdateIdentity(preferences.DisplayName, preferences.ShowMriTechFeatures);
         foreach (var status in ScanStatuses.Where(status => status.IsMine))
         {
@@ -315,7 +335,7 @@ public sealed class MainViewModel : ObservableObject
 
         OnPropertyChanged(nameof(ShowMriTechFeatures));
         OnPropertyChanged(nameof(AlwaysOnTop));
-        return saved;
+        return saved && startupApplied;
     }
 
     private void SelectRecipient(RosterItem? recipient)

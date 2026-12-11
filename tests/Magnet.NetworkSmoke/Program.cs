@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Windows.Media;
 using Magnet;
 using Magnet.Models;
 using Magnet.Services;
@@ -506,6 +507,40 @@ try
     }
 
     Console.WriteLine("PASS: date dividers and scan ETA countdown cards work correctly");
+
+    const string colorIdentity = "stable-device-b";
+    var lightUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: false);
+    var repeatedLightUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: false);
+    var darkUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: true);
+    var coloredChat = ChatMessageModel.FromNetwork(otherTechFirstEta, isMine: false);
+    var coloredRosterItem = new RosterItem("Other MRI Tech")
+    {
+        PeerId = "other-tech",
+        DeviceFingerprint = colorIdentity
+    };
+    var chatBrush = coloredChat.SenderColorBrush as SolidColorBrush;
+    var rosterBrush = coloredRosterItem.UserColorBrush as SolidColorBrush;
+    var scanBrush = otherTechStatus?.SenderColorBrush as SolidColorBrush;
+    if (!lightUserColor.Equals(repeatedLightUserColor) ||
+        lightUserColor.Equals(darkUserColor) ||
+        chatBrush is null ||
+        rosterBrush is null ||
+        scanBrush is null ||
+        !chatBrush.Color.Equals(rosterBrush.Color) ||
+        !chatBrush.Color.Equals(scanBrush.Color))
+    {
+        throw new InvalidOperationException("Stable per-user colors behaved incorrectly.");
+    }
+
+    var startupPreferences = new UserPreferences { StartWithWindows = true };
+    var startupCommand = StartupLaunchService.BuildRunCommand(@"C:\Office Tools\Magnet\Magnet.exe");
+    if (!startupPreferences.Copy().StartWithWindows ||
+        startupCommand != "\"C:\\Office Tools\\Magnet\\Magnet.exe\"")
+    {
+        throw new InvalidOperationException("Windows startup preference state behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: stable user colors and startup preference state work correctly");
 
     var expiredStatus = new ScanEtaStatusModel
     {

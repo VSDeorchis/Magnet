@@ -52,6 +52,8 @@ public static class ThemeManager
 
     public static bool IsDarkTheme { get; private set; }
 
+    public static event EventHandler? ThemeChanged;
+
     public static void Initialize()
     {
         if (_initialized)
@@ -67,6 +69,8 @@ public static class ThemeManager
     public static void ApplyTheme(bool useDarkTheme)
     {
         IsDarkTheme = useDarkTheme;
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
+
         if (Application.Current is null)
         {
             return;

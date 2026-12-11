@@ -7,7 +7,7 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 ## What it does
 
 - Discovers other Magnet users on the local office network without a server
-- Shows each detected user with an online/offline status light
+- Shows each detected user with an online/offline status light and a stable per-user color shared by the roster, message headers, and scan-status cards
 - Supports messages to **Everyone** or to one selected user
 - Authenticates devices without passwords using a persistent device certificate and mutual TLS 1.2/1.3
 - Shows date and time with every message, plus a live relative caption such as “5 minutes ago”
@@ -21,8 +21,9 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
   - **In magnet**
   - **ETA** — prompts for remaining scan minutes and shows a dedicated **Scan status** countdown card on sender and recipient screens instead of a chat bubble; cards appear two per row with the sender/machine name, a newer delivered ETA replaces that machine's card, and each card disappears when its countdown reaches zero
 - Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
-- Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it
+- Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it; the window can also be resized down to a narrower compact layout
 - Checks GitHub Releases once per day for verified automatic updates; the **⋯** menu also has **Check for Updates** for an immediate check
+- Optionally starts automatically when the Windows user signs in
 
 ## Running the portable app
 
@@ -39,7 +40,7 @@ When no other clients are reachable, the roster reports **“No other users dete
 
 Magnet briefly shows a branded splash screen with the logo, MAGNET name, full acronym expansion, and copyright attribution before opening the chat window. Its light and dark colors follow the Windows app theme and update when that theme changes.
 
-By default, Magnet docks to the right edge of the screen using Windows' AppBar mechanism. Windows reserves that strip of workspace, so other windows maximize beside Magnet instead of covering it. To use Magnet as a movable floating window instead, open Preferences and clear **Dock to the right edge and reserve space for Magnet**.
+By default, Magnet docks to the right edge of the screen using Windows' AppBar mechanism. Windows reserves that strip of workspace, so other windows maximize beside Magnet instead of covering it. Drag Magnet's left edge to narrow the docked window, or open Preferences and clear **Dock to the right edge and reserve space for Magnet** to use Magnet as a movable floating window instead. Preferences also includes **Start Magnet automatically when I sign in to Windows**, which uses the current user's Windows startup registration and does not require administrator rights.
 
 The title-bar **⋯** menu opens **About Magnet**, which shows the version, the full “MRI Appointment Gateway & Network Exchange Tool” name, developer attribution, and copyright year. The same menu contains **Check for Updates**, which bypasses the once-daily automatic-check interval and reports the result in the conversation.
 
@@ -116,7 +117,7 @@ Magnet implements these technical safeguards:
 - Mutual TLS device authentication and encryption for chat messages in transit
 - No message database, log file, export, cache, or disk persistence
 - Message memory is discarded when the window closes or the workstation/process stops
-- Only preferences, device trust metadata, and update metadata are saved, at `%APPDATA%\Magnet\preferences.json`, `%APPDATA%\Magnet\trusted-devices.json`, and `%APPDATA%\Magnet\update-state.json`
+- Only preferences, device trust metadata, update metadata, and the optional per-user Windows startup registration are saved, at `%APPDATA%\Magnet\preferences.json`, `%APPDATA%\Magnet\trusted-devices.json`, `%APPDATA%\Magnet\update-state.json`, and the standard `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` startup key
 
 Important limits:
 
