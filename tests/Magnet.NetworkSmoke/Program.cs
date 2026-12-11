@@ -154,7 +154,7 @@ try
     Console.WriteLine("PASS: scan ETA metadata delivered");
 
     var countdownWindowStart = DateTimeOffset.Now.AddMinutes(2);
-    var countdownModel = ChatMessageModel.FromNetwork(
+    var countdownModel = ScanEtaStatusModel.FromNetwork(
         new ChatMessage
         {
             SenderId = alice.PeerId,
@@ -167,16 +167,16 @@ try
         },
         isMine: false);
     var countdownWindowEnd = DateTimeOffset.Now.AddMinutes(2);
-    if (countdownModel.EtaEndsAt is null ||
-        countdownModel.EtaEndsAt < countdownWindowStart.AddSeconds(-1) ||
-        countdownModel.EtaEndsAt > countdownWindowEnd.AddSeconds(1))
+    if (countdownModel is null ||
+        countdownModel.EndsAt < countdownWindowStart.AddSeconds(-1) ||
+        countdownModel.EndsAt > countdownWindowEnd.AddSeconds(1))
     {
         throw new InvalidOperationException("Scan ETA countdowns do not use recipient-local time safely.");
     }
 
     Console.WriteLine("PASS: scan ETA countdowns use recipient-local time safely");
 
-    var ordinaryMessageWithEtaMetadata = ChatMessageModel.FromNetwork(
+    var ordinaryMessageWithEtaMetadata = ScanEtaStatusModel.FromNetwork(
         new ChatMessage
         {
             SenderId = alice.PeerId,
@@ -188,7 +188,7 @@ try
             SentAt = DateTimeOffset.Now
         },
         isMine: false);
-    if (ordinaryMessageWithEtaMetadata.EtaEndsAt is not null)
+    if (ordinaryMessageWithEtaMetadata is not null)
     {
         throw new InvalidOperationException("Ordinary chat metadata must not create scan countdowns.");
     }
@@ -420,123 +420,110 @@ try
         DeviceIdentity.CreateEphemeralForTests("ViewModelTestDevice"),
         DeviceTrustStore.CreateEphemeralForTests());
     var viewModel = new MainViewModel(viewModelNetwork, new UserPreferences());
-    ChatMessageModel CreateEta(string recipientId, string recipientDeviceFingerprint = "")
+    ChatMessage CreateEta(string recipientId, string recipientDeviceFingerprint = "", string senderDeviceFingerprint = "")
     {
-        return ChatMessageModel.FromNetwork(
-            new ChatMessage
-            {
-                SenderId = "sender-one",
-                SenderName = "Alice MRI",
-                RecipientId = recipientId,
-                RecipientDeviceFingerprint = recipientDeviceFingerprint,
-                Body = "Scan ETA",
-                Kind = "scanEta",
-                EtaMinutes = 5,
-                SentAt = DateTimeOffset.Now
-            },
-            isMine: true);
+        return new ChatMessage
+        {
+            SenderId = "sender-one",
+            SenderName = "Alice MRI",
+            SenderDeviceFingerprint = senderDeviceFingerprint,
+            RecipientId = recipientId,
+            RecipientDeviceFingerprint = recipientDeviceFingerprint,
+            Body = "Scan ETA",
+            Kind = "scanEta",
+            EtaMinutes = 5,
+            SentAt = DateTimeOffset.Now
+        };
     }
 
-    ChatMessageModel CreateInboundEta(string senderId, string senderDeviceFingerprint = "")
+    ChatMessage CreateInboundEta(string senderId, string senderDeviceFingerprint = "")
     {
-        return ChatMessageModel.FromNetwork(
-            new ChatMessage
-            {
-                SenderId = senderId,
-                SenderName = "Other MRI Tech",
-                SenderDeviceFingerprint = senderDeviceFingerprint,
-                RecipientId = "*",
-                Body = "Other scan ETA",
-                Kind = "scanEta",
-                EtaMinutes = 5,
-                SentAt = DateTimeOffset.Now
-            },
-            isMine: false);
+        return new ChatMessage
+        {
+            SenderId = senderId,
+            SenderName = "Other MRI Tech",
+            SenderDeviceFingerprint = senderDeviceFingerprint,
+            RecipientId = "*",
+            Body = "Other scan ETA",
+            Kind = "scanEta",
+            EtaMinutes = 5,
+            SentAt = DateTimeOffset.Now
+        };
     }
 
     var firstEta = CreateEta("*");
     var secondEta = CreateEta("*");
-
-    viewModel.AddMessage(firstEta);
-    viewModel.AddMessage(secondEta);
-    if (viewModel.Messages.Count != 3 ||
-        viewModel.Messages[0] is not DateDividerModel { Date: var dividerDate } ||
-        dividerDate != DateTime.Today ||
-        !firstEta.IsEtaSuperseded ||
-        firstEta.QuickTitleText != "SCAN ETA SUPERSEDED" ||
-        firstEta.EtaCountdownText != "" ||
-        secondEta.IsEtaSuperseded ||
-        secondEta.EtaCountdownText == "")
+    if (!viewModel.AddOrUpdateScanEta(firstEta, isMine: true) ||
+        !viewModel.AddOrUpdateScanEta(secondEta, isMine: true) ||
+        viewModel.ScanStatuses.Count != 1 ||
+        viewModel.ScanStatuses[0].Id != secondEta.Id ||
+        viewModel.ScanStatuses[0].CountdownText == "" ||
+        !viewModel.HasScanStatuses ||
+        viewModel.Messages.Count != 0)
     {
-        throw new InvalidOperationException("Date dividers or scan ETA supersession behaved incorrectly.");
+        throw new InvalidOperationException("Scan ETA countdown cards did not replace prior entries by sender.");
     }
 
-    var directToA = CreateEta("peer-a");
-    viewModel.AddMessage(directToA);
-    if (secondEta.IsEtaSuperseded)
+    var directRevision = CreateEta("peer-a");
+    viewModel.AddOrUpdateScanEta(directRevision, isMine: true);
+    if (viewModel.ScanStatuses.Count != 1 ||
+        viewModel.ScanStatuses[0].Id != directRevision.Id ||
+        viewModel.Messages.Count != 0)
     {
-        throw new InvalidOperationException("A direct ETA must not supersede a broader broadcast countdown.");
+        throw new InvalidOperationException("A direct ETA revision did not replace the sender machine's active card.");
     }
 
-    var directToB = CreateEta("peer-b");
-    viewModel.AddMessage(directToB);
-    if (directToA.IsEtaSuperseded)
+    var otherTechFirstEta = CreateInboundEta("other-tech", "stable-device-b");
+    var otherTechSecondEta = CreateInboundEta("other-tech", "stable-device-b");
+    viewModel.AddOrUpdateScanEta(otherTechFirstEta, isMine: false);
+    viewModel.AddOrUpdateScanEta(otherTechSecondEta, isMine: false);
+    var otherTechStatus = viewModel.ScanStatuses.FirstOrDefault(status =>
+        status.SenderDeviceFingerprint == "stable-device-b");
+    if (viewModel.ScanStatuses.Count != 2 ||
+        otherTechStatus?.Id != otherTechSecondEta.Id)
     {
-        throw new InvalidOperationException("A direct ETA must not supersede a different recipient's countdown.");
-    }
-
-    var replacementForA = CreateEta("peer-a");
-    viewModel.AddMessage(replacementForA);
-    if (!directToA.IsEtaSuperseded || directToB.IsEtaSuperseded || secondEta.IsEtaSuperseded)
-    {
-        throw new InvalidOperationException("A same-recipient direct ETA did not supersede only its matching countdown.");
-    }
-
-    var replacementBroadcast = CreateEta("*");
-    viewModel.AddMessage(replacementBroadcast);
-    if (!secondEta.IsEtaSuperseded ||
-        !directToB.IsEtaSuperseded ||
-        !replacementForA.IsEtaSuperseded ||
-        replacementBroadcast.IsEtaSuperseded)
-    {
-        throw new InvalidOperationException("A broadcast ETA did not supersede all prior outbound countdowns.");
-    }
-
-    var otherTechFirstEta = CreateInboundEta("other-tech");
-    viewModel.AddMessage(otherTechFirstEta);
-    if (replacementBroadcast.IsEtaSuperseded)
-    {
-        throw new InvalidOperationException("Another technologist's ETA must not supersede the local countdown.");
-    }
-
-    var otherTechSecondEta = CreateInboundEta("other-tech");
-    viewModel.AddMessage(otherTechSecondEta);
-    if (!otherTechFirstEta.IsEtaSuperseded ||
-        otherTechSecondEta.IsEtaSuperseded ||
-        replacementBroadcast.IsEtaSuperseded)
-    {
-        throw new InvalidOperationException("A newer ETA should supersede only prior ETAs from the same sender.");
+        throw new InvalidOperationException("A second MRI scanner did not keep an independent countdown card.");
     }
 
     var beforeRestartEta = CreateInboundEta("tech-before-restart", "stable-device-a");
-    viewModel.AddMessage(beforeRestartEta);
     var afterRestartEta = CreateInboundEta("tech-after-restart", "stable-device-a");
-    viewModel.AddMessage(afterRestartEta);
-    if (!beforeRestartEta.IsEtaSuperseded || afterRestartEta.IsEtaSuperseded)
+    viewModel.AddOrUpdateScanEta(beforeRestartEta, isMine: false);
+    viewModel.AddOrUpdateScanEta(afterRestartEta, isMine: false);
+    var restartedDeviceStatus = viewModel.ScanStatuses.FirstOrDefault(status =>
+        status.SenderDeviceFingerprint == "stable-device-a");
+    if (viewModel.ScanStatuses.Count != 3 ||
+        restartedDeviceStatus?.Id != afterRestartEta.Id)
     {
-        throw new InvalidOperationException("A revised ETA from the same restarted device did not supersede the earlier countdown.");
+        throw new InvalidOperationException("A revised ETA did not follow the sender device across restart.");
     }
 
-    var beforeRecipientRestartEta = CreateEta("recipient-before-restart", "stable-recipient-a");
-    viewModel.AddMessage(beforeRecipientRestartEta);
-    var afterRecipientRestartEta = CreateEta("recipient-after-restart", "stable-recipient-a");
-    viewModel.AddMessage(afterRecipientRestartEta);
-    if (!beforeRecipientRestartEta.IsEtaSuperseded || afterRecipientRestartEta.IsEtaSuperseded)
+    viewModel.AddMessage(ChatMessageModel.System("divider probe"));
+    if (viewModel.Messages.Count != 2 ||
+        viewModel.Messages[0] is not DateDividerModel { Date: var dividerDate } ||
+        dividerDate != DateTime.Today)
     {
-        throw new InvalidOperationException("A revised direct ETA did not follow the recipient device across restart.");
+        throw new InvalidOperationException("Date dividers behaved incorrectly.");
     }
 
-    Console.WriteLine("PASS: date dividers and scan ETA supersession work correctly");
+    Console.WriteLine("PASS: date dividers and scan ETA countdown cards work correctly");
+
+    var expiredStatus = new ScanEtaStatusModel
+    {
+        Id = "expired-eta",
+        SenderId = "expired-sender",
+        SenderName = "Expired MRI",
+        RecipientId = "*",
+        SentAt = DateTimeOffset.Now.AddMinutes(-6),
+        EndsAt = DateTimeOffset.Now.AddSeconds(-1)
+    };
+    viewModel.ScanStatuses.Add(expiredStatus);
+    viewModel.RefreshScanStatuses();
+    if (viewModel.ScanStatuses.Any(status => status.Id == expiredStatus.Id))
+    {
+        throw new InvalidOperationException("An expired scan ETA countdown card did not disappear.");
+    }
+
+    Console.WriteLine("PASS: scan ETA countdown cards disappear at zero");
 
     using var failedEtaNetwork = new NetworkService(
         null,
@@ -545,20 +532,18 @@ try
         DeviceIdentity.CreateEphemeralForTests("FailedEtaTestDevice"),
         DeviceTrustStore.CreateEphemeralForTests());
     var failedEtaViewModel = new MainViewModel(failedEtaNetwork, new UserPreferences());
-    var deliveredExistingEta = CreateEta("*");
-    failedEtaViewModel.AddMessage(deliveredExistingEta);
+    var deliveredExistingEta = CreateEta("*", senderDeviceFingerprint: failedEtaNetwork.DeviceFingerprint);
+    failedEtaViewModel.AddOrUpdateScanEta(deliveredExistingEta, isMine: true);
     await failedEtaViewModel.SendScanEtaAsync(5);
-    var undeliveredEta = failedEtaViewModel.Messages.OfType<ChatMessageModel>().LastOrDefault();
-    if (deliveredExistingEta.IsEtaSuperseded ||
-        undeliveredEta is null ||
-        !undeliveredEta.IsEtaDeliveryFailed ||
-        undeliveredEta.EtaCountdownText != "" ||
-        undeliveredEta.QuickTitleText != "SCAN ETA NOT DELIVERED")
+    var failureNotice = failedEtaViewModel.Messages.OfType<ChatMessageModel>().LastOrDefault();
+    if (failedEtaViewModel.ScanStatuses.Count != 1 ||
+        failedEtaViewModel.ScanStatuses[0].Id != deliveredExistingEta.Id ||
+        failureNotice?.Body != "Scan ETA not sent — no other users detected online")
     {
-        throw new InvalidOperationException("An undelivered ETA must not replace or count down over the prior countdown.");
+        throw new InvalidOperationException("An undelivered ETA must not replace the active countdown card.");
     }
 
-    Console.WriteLine("PASS: undelivered scan ETAs do not replace active countdowns");
+    Console.WriteLine("PASS: undelivered scan ETAs do not replace active countdown cards");
 
     using var retentionNetwork = new NetworkService(
         null,

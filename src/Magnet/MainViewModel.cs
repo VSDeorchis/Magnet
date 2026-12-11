@@ -18,6 +18,7 @@ public sealed class MainViewModel : ObservableObject
     private RosterItem _selectedRecipient;
     private bool _hasNoOnlineUsers = true;
     private bool _hasMessages;
+    private bool _hasScanStatuses;
     private bool _isEmojiPopupOpen;
     private int _onlineUserCount;
 
@@ -45,6 +46,7 @@ public sealed class MainViewModel : ObservableObject
         ToggleEmojiPopupCommand = new RelayCommand(_ => IsEmojiPopupOpen = !IsEmojiPopupOpen);
 
         Messages.CollectionChanged += (_, _) => HasMessages = Messages.Count > 0;
+        ScanStatuses.CollectionChanged += (_, _) => HasScanStatuses = ScanStatuses.Count > 0;
 
         _relativeTimeTimer = new DispatcherTimer
         {
@@ -62,6 +64,7 @@ public sealed class MainViewModel : ObservableObject
 
     public ObservableCollection<RosterItem> Roster { get; } = [];
     public ObservableCollection<ConversationEntryModel> Messages { get; } = [];
+    public ObservableCollection<ScanEtaStatusModel> ScanStatuses { get; } = [];
 
     public IReadOnlyList<string> EmojiItems { get; } =
     [
@@ -103,6 +106,12 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _hasMessages, value);
     }
 
+    public bool HasScanStatuses
+    {
+        get => _hasScanStatuses;
+        private set => SetProperty(ref _hasScanStatuses, value);
+    }
+
     public bool IsEmojiPopupOpen
     {
         get => _isEmojiPopupOpen;
@@ -133,13 +142,8 @@ public sealed class MainViewModel : ObservableObject
         await _network.StartAsync();
     }
 
-    public void AddMessage(ChatMessageModel message, bool supersedeEtas = true)
+    public void AddMessage(ChatMessageModel message)
     {
-        if (supersedeEtas && message.EtaEndsAt is not null)
-        {
-            SupersedePriorEtas(message, Messages.Count);
-        }
-
         EnsureDateDivider(DateTime.Today);
         Messages.Add(message);
         TrimMessages(requiresAcknowledgment: true);
@@ -147,64 +151,45 @@ public sealed class MainViewModel : ObservableObject
         RemoveEmptyDateDividers();
     }
 
-    private IEnumerable<ChatMessageModel> ChatMessages()
+    public bool AddOrUpdateScanEta(ChatMessage message, bool isMine, string deliveryStatus = "")
     {
-        return Messages.OfType<ChatMessageModel>();
-    }
-
-    private void SupersedePriorEtas(ChatMessageModel replacement, int endIndex)
-    {
-        var lastIndex = Math.Min(endIndex, Messages.Count);
-        for (var index = 0; index < lastIndex; index++)
-        {
-            if (Messages[index] is ChatMessageModel existing &&
-                existing.EtaEndsAt is not null &&
-                ShouldSupersedeEta(replacement, existing))
-            {
-                existing.MarkEtaSuperseded();
-            }
-        }
-    }
-
-    private static bool ShouldSupersedeEta(ChatMessageModel newer, ChatMessageModel existing)
-    {
-        if (!SameEtaSender(newer, existing))
+        var status = ScanEtaStatusModel.FromNetwork(message, isMine, deliveryStatus);
+        if (status is null)
         {
             return false;
         }
 
-        if (!newer.IsMine || !existing.IsMine)
+        for (var index = 0; index < ScanStatuses.Count; index++)
         {
-            return true;
+            if (ScanStatuses[index].SenderIdentityKey == status.SenderIdentityKey)
+            {
+                ScanStatuses[index] = status;
+                return true;
+            }
         }
 
-        return newer.RecipientId == "*" ||
-               string.Equals(newer.RecipientId, existing.RecipientId, StringComparison.Ordinal) ||
-               SameEtaRecipientDevice(newer, existing);
+        ScanStatuses.Add(status);
+        return true;
     }
 
-    private static bool SameEtaRecipientDevice(ChatMessageModel newer, ChatMessageModel existing)
+    public void RefreshScanStatuses()
     {
-        return !string.IsNullOrWhiteSpace(newer.RecipientDeviceFingerprint) &&
-               !string.IsNullOrWhiteSpace(existing.RecipientDeviceFingerprint) &&
-               string.Equals(
-                   newer.RecipientDeviceFingerprint,
-                   existing.RecipientDeviceFingerprint,
-                   StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool SameEtaSender(ChatMessageModel newer, ChatMessageModel existing)
-    {
-        if (!string.IsNullOrWhiteSpace(newer.SenderDeviceFingerprint) &&
-            !string.IsNullOrWhiteSpace(existing.SenderDeviceFingerprint))
+        for (var index = ScanStatuses.Count - 1; index >= 0; index--)
         {
-            return string.Equals(
-                newer.SenderDeviceFingerprint,
-                existing.SenderDeviceFingerprint,
-                StringComparison.OrdinalIgnoreCase);
+            if (ScanStatuses[index].IsExpired)
+            {
+                ScanStatuses.RemoveAt(index);
+            }
+            else
+            {
+                ScanStatuses[index].RefreshCountdown();
+            }
         }
+    }
 
-        return string.Equals(newer.SenderId, existing.SenderId, StringComparison.Ordinal);
+    private IEnumerable<ChatMessageModel> ChatMessages()
+    {
+        return Messages.OfType<ChatMessageModel>();
     }
 
     private void EnsureDateDivider(DateTime date)
@@ -275,6 +260,8 @@ public sealed class MainViewModel : ObservableObject
 
     private void RefreshRelativeTimestamps()
     {
+        RefreshScanStatuses();
+
         if (ChatMessages().Any())
         {
             EnsureDateDivider(DateTime.Today);
@@ -321,6 +308,11 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _network.UpdateIdentity(preferences.DisplayName, preferences.ShowMriTechFeatures);
+        foreach (var status in ScanStatuses.Where(status => status.IsMine))
+        {
+            status.SenderName = preferences.DisplayName;
+        }
+
         OnPropertyChanged(nameof(ShowMriTechFeatures));
         OnPropertyChanged(nameof(AlwaysOnTop));
         return saved;
@@ -400,14 +392,34 @@ public sealed class MainViewModel : ObservableObject
             SentAt = DateTimeOffset.Now
         };
 
+        if (kind == "scanEta")
+        {
+            if (targetPeerIds.Count == 0)
+            {
+                AddMessage(ChatMessageModel.System("Scan ETA not sent — no other users detected online"));
+                ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
+
+            var etaResult = await _network.SendChatAsync(message, targetPeerIds);
+            if (etaResult.Sent > 0)
+            {
+                AddOrUpdateScanEta(message, isMine: true, FormatDeliveryStatus(etaResult));
+                return true;
+            }
+
+            AddMessage(ChatMessageModel.System("Scan ETA not delivered — no encrypted peer connection is available"));
+            ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
+            return false;
+        }
+
         var model = ChatMessageModel.FromNetwork(message, isMine: true);
         model.ExpectedAcknowledgments = requiresAcknowledgment ? targetPeerIds.Count : 0;
 
         if (targetPeerIds.Count == 0)
         {
             model.DeliveryStatus = "Not sent — no other users detected online";
-            model.MarkEtaDeliveryFailed();
-            AddMessage(model, supersedeEtas: false);
+            AddMessage(model);
             ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
             return false;
         }
@@ -418,28 +430,11 @@ public sealed class MainViewModel : ObservableObject
             model.AcknowledgmentStatus = $"Waiting for acknowledgment (0/{targetPeerIds.Count})";
         }
 
-        AddMessage(model, supersedeEtas: false);
+        AddMessage(model);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
         var result = await _network.SendChatAsync(message, targetPeerIds);
-        model.DeliveryStatus = result.Sent switch
-        {
-            0 => "Not delivered — no encrypted peer connection is available",
-            var sent when result.Failed == 0 => $"Sent to {sent} recipient{(sent == 1 ? "" : "s")}",
-            var sent => $"Sent to {sent}; failed for {result.Failed}"
-        };
-
-        if (model.EtaEndsAt is not null)
-        {
-            if (result.Sent > 0)
-            {
-                SupersedePriorEtas(model, Messages.IndexOf(model));
-            }
-            else
-            {
-                model.MarkEtaDeliveryFailed();
-            }
-        }
+        model.DeliveryStatus = FormatDeliveryStatus(result);
 
         if (requiresAcknowledgment)
         {
@@ -449,6 +444,16 @@ public sealed class MainViewModel : ObservableObject
         }
 
         return result.Sent > 0;
+    }
+
+    private static string FormatDeliveryStatus(SendResult result)
+    {
+        return result.Sent switch
+        {
+            0 => "Not delivered — no encrypted peer connection is available",
+            var sent when result.Failed == 0 => $"Sent to {sent} recipient{(sent == 1 ? "" : "s")}",
+            var sent => $"Sent to {sent}; failed for {result.Failed}"
+        };
     }
 
     private IEnumerable<string> GetTargetPeerIds()
@@ -471,19 +476,34 @@ public sealed class MainViewModel : ObservableObject
 
     private void ReceiveChat(ChatMessage message)
     {
+        if (message.Kind == "scanEta")
+        {
+            if (AddOrUpdateScanEta(message, isMine: false))
+            {
+                NotifyQuickMessageReceived();
+            }
+
+            return;
+        }
+
         var model = ChatMessageModel.FromNetwork(message, isMine: false);
         AddMessage(model);
         ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
         if (message.IsQuickAction)
         {
-            if (_preferences.PlayAlertSounds)
-            {
-                SystemSounds.Exclamation.Play();
-            }
-
-            QuickMessageReceived?.Invoke(this, EventArgs.Empty);
+            NotifyQuickMessageReceived();
         }
+    }
+
+    private void NotifyQuickMessageReceived()
+    {
+        if (_preferences.PlayAlertSounds)
+        {
+            SystemSounds.Exclamation.Play();
+        }
+
+        QuickMessageReceived?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task AcknowledgeAsync(ChatMessageModel? model)
@@ -604,7 +624,25 @@ public sealed class MainViewModel : ObservableObject
             existing.IsOnline = true;
         }
 
+        UpdateScanStatusSenderNames(peer);
         RefreshPresenceState();
+    }
+
+    private void UpdateScanStatusSenderNames(PeerInfo peer)
+    {
+        foreach (var status in ScanStatuses)
+        {
+            var sameDevice = !string.IsNullOrWhiteSpace(peer.DeviceFingerprint) &&
+                             !string.IsNullOrWhiteSpace(status.SenderDeviceFingerprint) &&
+                             string.Equals(
+                                 peer.DeviceFingerprint,
+                                 status.SenderDeviceFingerprint,
+                                 StringComparison.OrdinalIgnoreCase);
+            if (sameDevice || status.SenderId == peer.PeerId)
+            {
+                status.SenderName = peer.DisplayName;
+            }
+        }
     }
 
     private void MarkPeerOffline(string peerId)

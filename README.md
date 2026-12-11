@@ -19,7 +19,7 @@ Magnet is a serverless, LAN-only office messaging app for Windows. It is inspire
 - Optional MRI Tech shortcuts:
   - **Ready for next patient** — prominent amber alert requiring recipient acknowledgment
   - **In magnet**
-  - **ETA** — prompts for remaining scan minutes and shows a live countdown to zero on sender and recipient screens; a newer delivered ETA from the same sender supersedes earlier countdowns for the same audience
+  - **ETA** — prompts for remaining scan minutes and shows a dedicated **Scan status** countdown card on sender and recipient screens instead of a chat bubble; cards appear two per row with the sender/machine name, a newer delivered ETA replaces that machine's card, and each card disappears when its countdown reaches zero
 - Tracks acknowledgments on the sender's copy of a “Ready for next patient” message
 - Can dock to the right screen edge as a Windows AppBar so other maximized windows leave space for it
 - Checks GitHub Releases once per day for verified automatic updates; the **⋯** menu also has **Check for Updates** for an immediate check
