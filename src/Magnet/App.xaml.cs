@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using Magnet.Services;
 
 namespace Magnet;
 
@@ -26,10 +27,13 @@ public partial class App : Application
             return;
         }
 
+        ThemeManager.Initialize();
         base.OnStartup(e);
+        var splash = new SplashWindow();
+        splash.Show();
         var window = new MainWindow();
         MainWindow = window;
-        window.Show();
+        splash.CompleteWith(window);
     }
 
     protected override void OnExit(ExitEventArgs e)

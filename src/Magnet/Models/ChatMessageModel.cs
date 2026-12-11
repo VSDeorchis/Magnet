@@ -1,6 +1,9 @@
+using System.Windows.Media;
+using Magnet.Services;
+
 namespace Magnet.Models;
 
-public sealed class ChatMessageModel : ObservableObject
+public sealed class ChatMessageModel : ConversationEntryModel
 {
     private string _deliveryStatus = "";
     private string _acknowledgmentStatus = "";
@@ -10,10 +13,11 @@ public sealed class ChatMessageModel : ObservableObject
     public required string Id { get; init; }
     public required string SenderId { get; init; }
     public required string SenderName { get; init; }
+    public string SenderDeviceFingerprint { get; init; } = "";
     public required string RecipientId { get; init; }
+    public string RecipientDeviceFingerprint { get; init; } = "";
     public required string Body { get; init; }
     public required DateTimeOffset SentAt { get; init; }
-    public DateTimeOffset? EtaEndsAt { get; init; }
     public bool IsMine { get; init; }
     public bool IsDirect { get; init; }
     public bool IsQuickAction { get; init; }
@@ -57,39 +61,23 @@ public sealed class ChatMessageModel : ObservableObject
         }
     }
 
-    public string EtaCountdownText
-    {
-        get
-        {
-            if (EtaEndsAt is null)
-            {
-                return "";
-            }
+    public string SenderIdentityKey => !string.IsNullOrWhiteSpace(SenderDeviceFingerprint)
+        ? SenderDeviceFingerprint.ToUpperInvariant()
+        : SenderId;
+    public Brush SenderColorBrush => UserColorService.BrushFor(SenderIdentityKey);
 
-            var remainingSeconds = Math.Max(
-                0,
-                (int)Math.Ceiling((EtaEndsAt.Value - DateTimeOffset.Now).TotalSeconds));
-            var minutes = remainingSeconds / 60;
-            var seconds = remainingSeconds % 60;
-            if (minutes >= 60)
-            {
-                var hours = minutes / 60;
-                minutes %= 60;
-                return $"{hours}:{minutes:00}:{seconds:00} remaining";
-            }
-
-            return $"{minutes}:{seconds:00} remaining";
-        }
-    }
-
-    public string QuickTitleText => EtaEndsAt is null ? "URGENT MRI WORKFLOW" : "REMAINING SCAN TIME";
+    public string QuickTitleText => IsQuickAction ? "URGENT MRI WORKFLOW" : "";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
     public string HeaderText => IsSystemMessage ? "" : $"{SenderName} · {TimestampText}";
 
     public void RefreshRelativeTimestamp()
     {
         OnPropertyChanged(nameof(RelativeTimestampText));
-        OnPropertyChanged(nameof(EtaCountdownText));
+    }
+
+    public void RefreshUserColor()
+    {
+        OnPropertyChanged(nameof(SenderColorBrush));
     }
 
     public string DeliveryStatus
@@ -126,20 +114,16 @@ public sealed class ChatMessageModel : ObservableObject
 
     public static ChatMessageModel FromNetwork(ChatMessage message, bool isMine)
     {
-        var etaMinutes = message.EtaMinutes.GetValueOrDefault();
-        var etaEndsAt = etaMinutes >= 1 && etaMinutes <= 480
-            ? DateTimeOffset.Now.AddMinutes(etaMinutes)
-            : (DateTimeOffset?)null;
-
         return new ChatMessageModel
         {
             Id = message.Id,
             SenderId = message.SenderId,
             SenderName = message.SenderName,
+            SenderDeviceFingerprint = message.SenderDeviceFingerprint,
             RecipientId = message.RecipientId,
+            RecipientDeviceFingerprint = message.RecipientDeviceFingerprint,
             Body = message.Body,
             SentAt = message.SentAt.ToLocalTime(),
-            EtaEndsAt = etaEndsAt,
             IsMine = isMine,
             IsDirect = message.IsDirect,
             IsQuickAction = message.IsQuickAction,

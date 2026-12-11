@@ -31,6 +31,8 @@ public partial class MainWindow : Window
             preferences.DisplayName = UserPreferences.DefaultDisplayName;
         }
 
+        StartupLaunchService.Apply(preferences.StartWithWindows);
+
         _network = new NetworkService(SynchronizationContext.Current, preferences.DisplayName, preferences.ShowMriTechFeatures);
         _viewModel = new MainViewModel(_network, preferences);
         _appBarDock = new AppBarDock(this);
@@ -127,6 +129,16 @@ public partial class MainWindow : Window
     private void FitWindowToWorkArea()
     {
         var workArea = SystemParameters.WorkArea;
+        if (workArea.Height < MinHeight)
+        {
+            MinHeight = Math.Max(1, workArea.Height);
+        }
+
+        if (workArea.Width < MinWidth)
+        {
+            MinWidth = Math.Max(1, workArea.Width);
+        }
+
         if (Width > workArea.Width)
         {
             Width = Math.Max(MinWidth, workArea.Width);
@@ -218,7 +230,7 @@ public partial class MainWindow : Window
 
         if (window.ShowDialog() == true)
         {
-            var saved = _viewModel.ApplyPreferences(window.Preferences);
+            var saved = _viewModel.ApplyPreferences(window.Preferences, applyStartupRegistration: true);
             if (window.Preferences.DockToScreenRight)
             {
                 _appBarDock.Dock();

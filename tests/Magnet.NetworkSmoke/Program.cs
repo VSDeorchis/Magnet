@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Windows.Media;
+using Magnet;
 using Magnet.Models;
 using Magnet.Services;
 
@@ -144,7 +146,8 @@ try
     if (etaSendResult.Sent != 1 ||
         receivedEta.Kind != "scanEta" ||
         receivedEta.EtaMinutes != 12 ||
-        receivedEta.Body != etaChat.Body)
+        receivedEta.Body != etaChat.Body ||
+        !string.Equals(receivedEta.SenderDeviceFingerprint, alice.DeviceFingerprint, StringComparison.OrdinalIgnoreCase))
     {
         throw new InvalidOperationException("Bob did not receive intact scan ETA metadata.");
     }
@@ -152,7 +155,7 @@ try
     Console.WriteLine("PASS: scan ETA metadata delivered");
 
     var countdownWindowStart = DateTimeOffset.Now.AddMinutes(2);
-    var countdownModel = ChatMessageModel.FromNetwork(
+    var countdownModel = ScanEtaStatusModel.FromNetwork(
         new ChatMessage
         {
             SenderId = alice.PeerId,
@@ -165,14 +168,33 @@ try
         },
         isMine: false);
     var countdownWindowEnd = DateTimeOffset.Now.AddMinutes(2);
-    if (countdownModel.EtaEndsAt is null ||
-        countdownModel.EtaEndsAt < countdownWindowStart.AddSeconds(-1) ||
-        countdownModel.EtaEndsAt > countdownWindowEnd.AddSeconds(1))
+    if (countdownModel is null ||
+        countdownModel.EndsAt < countdownWindowStart.AddSeconds(-1) ||
+        countdownModel.EndsAt > countdownWindowEnd.AddSeconds(1))
     {
         throw new InvalidOperationException("Scan ETA countdowns do not use recipient-local time safely.");
     }
 
     Console.WriteLine("PASS: scan ETA countdowns use recipient-local time safely");
+
+    var ordinaryMessageWithEtaMetadata = ScanEtaStatusModel.FromNetwork(
+        new ChatMessage
+        {
+            SenderId = alice.PeerId,
+            SenderName = "Alice MRI",
+            RecipientId = bob.PeerId,
+            Body = "Ordinary chat carrying unexpected ETA metadata",
+            Kind = "normal",
+            EtaMinutes = 2,
+            SentAt = DateTimeOffset.Now
+        },
+        isMine: false);
+    if (ordinaryMessageWithEtaMetadata is not null)
+    {
+        throw new InvalidOperationException("Ordinary chat metadata must not create scan countdowns.");
+    }
+
+    Console.WriteLine("PASS: ordinary chat cannot create scan countdowns");
 
     var forgedChat = new ChatMessage
     {
@@ -391,6 +413,196 @@ try
     }
 
     Console.WriteLine("PASS: device peer identity proofs verify correctly");
+
+    using var viewModelNetwork = new NetworkService(
+        null,
+        "ViewModel Test",
+        mriTechEnabled: true,
+        DeviceIdentity.CreateEphemeralForTests("ViewModelTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var viewModel = new MainViewModel(viewModelNetwork, new UserPreferences());
+    ChatMessage CreateEta(string recipientId, string recipientDeviceFingerprint = "", string senderDeviceFingerprint = "")
+    {
+        return new ChatMessage
+        {
+            SenderId = "sender-one",
+            SenderName = "Alice MRI",
+            SenderDeviceFingerprint = senderDeviceFingerprint,
+            RecipientId = recipientId,
+            RecipientDeviceFingerprint = recipientDeviceFingerprint,
+            Body = "Scan ETA",
+            Kind = "scanEta",
+            EtaMinutes = 5,
+            SentAt = DateTimeOffset.Now
+        };
+    }
+
+    ChatMessage CreateInboundEta(string senderId, string senderDeviceFingerprint = "")
+    {
+        return new ChatMessage
+        {
+            SenderId = senderId,
+            SenderName = "Other MRI Tech",
+            SenderDeviceFingerprint = senderDeviceFingerprint,
+            RecipientId = "*",
+            Body = "Other scan ETA",
+            Kind = "scanEta",
+            EtaMinutes = 5,
+            SentAt = DateTimeOffset.Now
+        };
+    }
+
+    var firstEta = CreateEta("*");
+    var secondEta = CreateEta("*");
+    if (!viewModel.AddOrUpdateScanEta(firstEta, isMine: true) ||
+        !viewModel.AddOrUpdateScanEta(secondEta, isMine: true) ||
+        viewModel.ScanStatuses.Count != 1 ||
+        viewModel.ScanStatuses[0].Id != secondEta.Id ||
+        viewModel.ScanStatuses[0].CountdownText == "" ||
+        !viewModel.HasScanStatuses ||
+        viewModel.Messages.Count != 0)
+    {
+        throw new InvalidOperationException("Scan ETA countdown cards did not replace prior entries by sender.");
+    }
+
+    var directRevision = CreateEta("peer-a");
+    viewModel.AddOrUpdateScanEta(directRevision, isMine: true);
+    if (viewModel.ScanStatuses.Count != 1 ||
+        viewModel.ScanStatuses[0].Id != directRevision.Id ||
+        viewModel.Messages.Count != 0)
+    {
+        throw new InvalidOperationException("A direct ETA revision did not replace the sender machine's active card.");
+    }
+
+    var otherTechFirstEta = CreateInboundEta("other-tech", "stable-device-b");
+    var otherTechSecondEta = CreateInboundEta("other-tech", "stable-device-b");
+    viewModel.AddOrUpdateScanEta(otherTechFirstEta, isMine: false);
+    viewModel.AddOrUpdateScanEta(otherTechSecondEta, isMine: false);
+    var otherTechStatus = viewModel.ScanStatuses.FirstOrDefault(status =>
+        status.SenderDeviceFingerprint == "stable-device-b");
+    if (viewModel.ScanStatuses.Count != 2 ||
+        otherTechStatus?.Id != otherTechSecondEta.Id)
+    {
+        throw new InvalidOperationException("A second MRI scanner did not keep an independent countdown card.");
+    }
+
+    var beforeRestartEta = CreateInboundEta("tech-before-restart", "stable-device-a");
+    var afterRestartEta = CreateInboundEta("tech-after-restart", "stable-device-a");
+    viewModel.AddOrUpdateScanEta(beforeRestartEta, isMine: false);
+    viewModel.AddOrUpdateScanEta(afterRestartEta, isMine: false);
+    var restartedDeviceStatus = viewModel.ScanStatuses.FirstOrDefault(status =>
+        status.SenderDeviceFingerprint == "stable-device-a");
+    if (viewModel.ScanStatuses.Count != 3 ||
+        restartedDeviceStatus?.Id != afterRestartEta.Id)
+    {
+        throw new InvalidOperationException("A revised ETA did not follow the sender device across restart.");
+    }
+
+    viewModel.AddMessage(ChatMessageModel.System("divider probe"));
+    if (viewModel.Messages.Count != 2 ||
+        viewModel.Messages[0] is not DateDividerModel { Date: var dividerDate } ||
+        dividerDate != DateTime.Today)
+    {
+        throw new InvalidOperationException("Date dividers behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: date dividers and scan ETA countdown cards work correctly");
+
+    const string colorIdentity = "stable-device-b";
+    var lightUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: false);
+    var repeatedLightUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: false);
+    var darkUserColor = UserColorService.ColorFor(colorIdentity, useDarkTheme: true);
+    var coloredChat = ChatMessageModel.FromNetwork(otherTechFirstEta, isMine: false);
+    var coloredRosterItem = new RosterItem("Other MRI Tech")
+    {
+        PeerId = "other-tech",
+        DeviceFingerprint = colorIdentity
+    };
+    var chatBrush = coloredChat.SenderColorBrush as SolidColorBrush;
+    var rosterBrush = coloredRosterItem.UserColorBrush as SolidColorBrush;
+    var scanBrush = otherTechStatus?.SenderColorBrush as SolidColorBrush;
+    if (!lightUserColor.Equals(repeatedLightUserColor) ||
+        lightUserColor.Equals(darkUserColor) ||
+        chatBrush is null ||
+        rosterBrush is null ||
+        scanBrush is null ||
+        !chatBrush.Color.Equals(rosterBrush.Color) ||
+        !chatBrush.Color.Equals(scanBrush.Color))
+    {
+        throw new InvalidOperationException("Stable per-user colors behaved incorrectly.");
+    }
+
+    var startupPreferences = new UserPreferences { StartWithWindows = true };
+    var startupCommand = StartupLaunchService.BuildRunCommand(@"C:\Office Tools\Magnet\Magnet.exe");
+    if (!startupPreferences.Copy().StartWithWindows ||
+        startupCommand != "\"C:\\Office Tools\\Magnet\\Magnet.exe\"")
+    {
+        throw new InvalidOperationException("Windows startup preference state behaved incorrectly.");
+    }
+
+    Console.WriteLine("PASS: stable user colors and startup preference state work correctly");
+
+    var expiredStatus = new ScanEtaStatusModel
+    {
+        Id = "expired-eta",
+        SenderId = "expired-sender",
+        SenderName = "Expired MRI",
+        RecipientId = "*",
+        SentAt = DateTimeOffset.Now.AddMinutes(-6),
+        EndsAt = DateTimeOffset.Now.AddSeconds(-1)
+    };
+    viewModel.ScanStatuses.Add(expiredStatus);
+    viewModel.RefreshScanStatuses();
+    if (viewModel.ScanStatuses.Any(status => status.Id == expiredStatus.Id))
+    {
+        throw new InvalidOperationException("An expired scan ETA countdown card did not disappear.");
+    }
+
+    Console.WriteLine("PASS: scan ETA countdown cards disappear at zero");
+
+    using var failedEtaNetwork = new NetworkService(
+        null,
+        "Failed ETA Test",
+        mriTechEnabled: true,
+        DeviceIdentity.CreateEphemeralForTests("FailedEtaTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var failedEtaViewModel = new MainViewModel(failedEtaNetwork, new UserPreferences());
+    var deliveredExistingEta = CreateEta("*", senderDeviceFingerprint: failedEtaNetwork.DeviceFingerprint);
+    failedEtaViewModel.AddOrUpdateScanEta(deliveredExistingEta, isMine: true);
+    await failedEtaViewModel.SendScanEtaAsync(5);
+    var failureNotice = failedEtaViewModel.Messages.OfType<ChatMessageModel>().LastOrDefault();
+    if (failedEtaViewModel.ScanStatuses.Count != 1 ||
+        failedEtaViewModel.ScanStatuses[0].Id != deliveredExistingEta.Id ||
+        failureNotice?.Body != "Scan ETA not sent — no other users detected online")
+    {
+        throw new InvalidOperationException("An undelivered ETA must not replace the active countdown card.");
+    }
+
+    Console.WriteLine("PASS: undelivered scan ETAs do not replace active countdown cards");
+
+    using var retentionNetwork = new NetworkService(
+        null,
+        "Retention Test",
+        mriTechEnabled: false,
+        DeviceIdentity.CreateEphemeralForTests("RetentionTestDevice"),
+        DeviceTrustStore.CreateEphemeralForTests());
+    var retentionViewModel = new MainViewModel(retentionNetwork, new UserPreferences());
+    var yesterday = DateTime.Today.AddDays(-1);
+    retentionViewModel.Messages.Add(new DateDividerModel(yesterday));
+    retentionViewModel.Messages.Add(ChatMessageModel.System("evicted old-day message"));
+    for (var index = 0; index < 301; index++)
+    {
+        retentionViewModel.AddMessage(ChatMessageModel.System($"retention probe {index}"));
+    }
+
+    if (retentionViewModel.Messages.OfType<ChatMessageModel>().Count() != 300 ||
+        retentionViewModel.Messages.OfType<DateDividerModel>().Any(divider => divider.Date == yesterday) ||
+        !retentionViewModel.Messages.OfType<DateDividerModel>().Any(divider => divider.Date == DateTime.Today))
+    {
+        throw new InvalidOperationException("Message retention left an empty date divider or incorrect chat count.");
+    }
+
+    Console.WriteLine("PASS: message retention removes empty date dividers");
 
     if (!UpdateService.TryParseReleaseVersion("v0.2.0", out var parsedReleaseVersion) ||
         parsedReleaseVersion.CompareTo(new Version(0, 1, 0, 0)) <= 0 ||

@@ -35,7 +35,9 @@ public sealed class ChatMessage
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string SenderId { get; set; } = "";
     public string SenderName { get; set; } = "";
+    public string SenderDeviceFingerprint { get; set; } = "";
     public string RecipientId { get; set; } = "*";
+    public string RecipientDeviceFingerprint { get; set; } = "";
     public string Body { get; set; } = "";
     public string Kind { get; set; } = "normal";
     public bool RequiresAcknowledgment { get; set; }
