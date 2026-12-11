@@ -88,14 +88,13 @@ public sealed class UpdateService : IDisposable
                 return new UpdateCheckResult(UpdateCheckStatus.CheckSkipped);
             }
 
-            state.LastCheckUtc = now;
-            SaveState(state);
-
             var release = await GetLatestReleaseAsync(effectiveCancellationToken);
             if (release is null ||
                 !TryParseReleaseVersion(release.TagName, out var latestVersion) ||
                 ApplicationInfo.Normalize(latestVersion).CompareTo(_currentVersion) <= 0)
             {
+                state.LastCheckUtc = now;
+                SaveState(state);
                 return new UpdateCheckResult(UpdateCheckStatus.UpToDate);
             }
 
@@ -104,6 +103,8 @@ public sealed class UpdateService : IDisposable
                 !string.IsNullOrWhiteSpace(state.StagedExecutablePath) &&
                 File.Exists(state.StagedExecutablePath))
             {
+                state.LastCheckUtc = now;
+                SaveState(state);
                 if (announce)
                 {
                     Announce(formattedVersion);
@@ -114,6 +115,7 @@ public sealed class UpdateService : IDisposable
 
             var previousStagedExecutable = state.StagedExecutablePath;
             var stagedExecutable = await DownloadVerifiedReleaseAsync(release, latestVersion, effectiveCancellationToken);
+            state.LastCheckUtc = now;
             state.StagedVersion = formattedVersion;
             state.StagedExecutablePath = stagedExecutable;
             SaveState(state);
@@ -254,16 +256,78 @@ public sealed class UpdateService : IDisposable
 
     private async Task<GitHubRelease?> GetLatestReleaseAsync(CancellationToken cancellationToken)
     {
+        var latestReleaseUri = new Uri($"https://github.com/{ReleaseOwner}/{ReleaseRepository}/releases/latest");
         using var response = await _httpClient.GetAsync(
-            $"https://api.github.com/repos/{ReleaseOwner}/{ReleaseRepository}/releases/latest",
+            latestReleaseUri,
+            HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
 
+        if (IsRedirect(response.StatusCode))
+        {
+            var redirectUri = response.Headers.Location;
+            if (redirectUri is not null && !redirectUri.IsAbsoluteUri)
+            {
+                redirectUri = new Uri(latestReleaseUri, redirectUri);
+            }
+
+            return CreateReleaseFromTagUri(redirectUri) ??
+                   throw new InvalidDataException("The latest Magnet release redirect is invalid.");
+        }
+
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<GitHubRelease>(cancellationToken: cancellationToken);
+        return CreateReleaseFromTagUri(response.RequestMessage?.RequestUri) ??
+               throw new InvalidDataException("The latest Magnet release address is invalid.");
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode)
+    {
+        return statusCode is HttpStatusCode.Moved or
+            HttpStatusCode.Redirect or
+            HttpStatusCode.SeeOther or
+            HttpStatusCode.TemporaryRedirect or
+            (HttpStatusCode)308;
+    }
+
+    private static GitHubRelease? CreateReleaseFromTagUri(Uri? tagUri)
+    {
+        if (tagUri is null ||
+            tagUri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(tagUri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var segments = tagUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var tagSegmentIndex = Array.IndexOf(segments, "tag");
+        if (tagSegmentIndex < 0 || tagSegmentIndex + 1 >= segments.Length)
+        {
+            return null;
+        }
+
+        var encodedTag = segments[tagSegmentIndex + 1];
+        var tag = Uri.UnescapeDataString(encodedTag);
+        var downloadBase = $"https://github.com/{ReleaseOwner}/{ReleaseRepository}/releases/download/{encodedTag}";
+        return new GitHubRelease
+        {
+            TagName = tag,
+            Assets =
+            [
+                new GitHubReleaseAsset
+                {
+                    Name = "Magnet.exe",
+                    BrowserDownloadUrl = $"{downloadBase}/Magnet.exe"
+                },
+                new GitHubReleaseAsset
+                {
+                    Name = "Magnet.exe.sha256",
+                    BrowserDownloadUrl = $"{downloadBase}/Magnet.exe.sha256"
+                }
+            ]
+        };
     }
 
     private async Task<string> DownloadVerifiedReleaseAsync(GitHubRelease release, Version version, CancellationToken cancellationToken)

@@ -65,6 +65,8 @@ public sealed class ChatMessageModel : ConversationEntryModel
         ? SenderDeviceFingerprint.ToUpperInvariant()
         : SenderId;
     public Brush SenderColorBrush => UserColorService.BrushFor(SenderIdentityKey);
+    public Brush SenderBubbleBrush => UserColorService.BubbleBrushFor(SenderIdentityKey);
+    public Brush SenderBubbleBorderBrush => UserColorService.BubbleBorderBrushFor(SenderIdentityKey);
 
     public string QuickTitleText => IsQuickAction ? "URGENT MRI WORKFLOW" : "";
     public string ConversationLabel => IsDirect ? "Direct" : "Everyone";
@@ -78,6 +80,8 @@ public sealed class ChatMessageModel : ConversationEntryModel
     public void RefreshUserColor()
     {
         OnPropertyChanged(nameof(SenderColorBrush));
+        OnPropertyChanged(nameof(SenderBubbleBrush));
+        OnPropertyChanged(nameof(SenderBubbleBorderBrush));
     }
 
     public string DeliveryStatus

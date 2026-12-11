@@ -8,20 +8,22 @@ public static class UserColorService
 {
     public static Brush BrushFor(string identityKey)
     {
-        var brush = new SolidColorBrush(ColorFor(identityKey, ThemeManager.IsDarkTheme));
-        brush.Freeze();
-        return brush;
+        return FrozenBrush(ColorFor(identityKey, ThemeManager.IsDarkTheme));
+    }
+
+    public static Brush BubbleBrushFor(string identityKey)
+    {
+        return FrozenBrush(BubbleColorFor(identityKey, ThemeManager.IsDarkTheme));
+    }
+
+    public static Brush BubbleBorderBrushFor(string identityKey)
+    {
+        return FrozenBrush(BubbleBorderColorFor(identityKey, ThemeManager.IsDarkTheme));
     }
 
     public static Color ColorFor(string identityKey, bool useDarkTheme)
     {
-        var normalizedKey = string.IsNullOrWhiteSpace(identityKey)
-            ? "unknown"
-            : identityKey.Trim().ToUpperInvariant();
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey));
-        var hue = ((hash[0] << 8) | hash[1]) * 360.0 / 65536.0;
-        var saturation = 0.72 + (hash[2] % 15) / 100.0;
-        var lightnessVariation = ((hash[3] % 11) - 5) / 200.0;
+        var (hue, saturation, lightnessVariation) = ColorComponentsFor(identityKey);
         var lightness = useDarkTheme
             ? Math.Clamp(0.64 + lightnessVariation, 0.60, 0.70)
             : Math.Clamp(0.38 + lightnessVariation, 0.34, 0.43);
@@ -42,6 +44,61 @@ public static class UserColorService
         }
 
         return HslToColor(hue, saturation, lightness);
+    }
+
+    public static Color BubbleColorFor(string identityKey, bool useDarkTheme)
+    {
+        var (hue, saturation, lightnessVariation) = ColorComponentsFor(identityKey);
+        var lightness = useDarkTheme
+            ? Math.Clamp(0.22 + lightnessVariation / 2.0, 0.19, 0.26)
+            : Math.Clamp(0.88 + lightnessVariation / 2.0, 0.85, 0.91);
+        var bubbleSaturation = useDarkTheme
+            ? Math.Clamp(saturation - 0.18, 0.48, 0.68)
+            : Math.Clamp(saturation - 0.10, 0.56, 0.74);
+        var foreground = useDarkTheme ? Color.FromRgb(248, 250, 252) : Color.FromRgb(17, 24, 39);
+
+        for (var step = 0; step < 48; step++)
+        {
+            var color = HslToColor(hue, bubbleSaturation, lightness);
+            if (ContrastRatio(color, foreground) >= 4.5)
+            {
+                return color;
+            }
+
+            lightness = useDarkTheme
+                ? Math.Max(0.08, lightness - 0.01)
+                : Math.Min(0.97, lightness + 0.01);
+        }
+
+        return HslToColor(hue, bubbleSaturation, lightness);
+    }
+
+    public static Color BubbleBorderColorFor(string identityKey, bool useDarkTheme)
+    {
+        var (hue, saturation, lightnessVariation) = ColorComponentsFor(identityKey);
+        var lightness = useDarkTheme
+            ? Math.Clamp(0.43 + lightnessVariation, 0.39, 0.49)
+            : Math.Clamp(0.66 + lightnessVariation, 0.61, 0.71);
+        return HslToColor(hue, saturation, lightness);
+    }
+
+    private static Brush FrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static (double Hue, double Saturation, double LightnessVariation) ColorComponentsFor(string identityKey)
+    {
+        var normalizedKey = string.IsNullOrWhiteSpace(identityKey)
+            ? "unknown"
+            : identityKey.Trim().ToUpperInvariant();
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey));
+        var hue = ((hash[0] << 8) | hash[1]) * 360.0 / 65536.0;
+        var saturation = 0.72 + (hash[2] % 15) / 100.0;
+        var lightnessVariation = ((hash[3] % 11) - 5) / 200.0;
+        return (hue, saturation, lightnessVariation);
     }
 
     private static double ContrastRatio(Color foreground, Color background)
