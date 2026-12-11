@@ -36,7 +36,6 @@
                 <RowDefinition Height="52"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -186,8 +185,9 @@
                 </StackPanel>
             </Border>
 
-            <!-- Active scan countdowns -->
-            <Border Grid.Row="3"
+            <DockPanel Grid.Row="3" ClipToBounds="True">
+                <!-- Active scan countdowns -->
+                <Border DockPanel.Dock="Top"
                     Background="{DynamicResource WindowBackgroundBrush}"
                     BorderBrush="{DynamicResource BorderSoftBrush}"
                     BorderThickness="0,0,0,1"
@@ -258,8 +258,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Conversation -->
-            <Grid Grid.Row="4">
+                <!-- Conversation -->
+                <Grid>
                 <ListBox x:Name="MessagesList"
                          ItemsSource="{Binding Messages}"
                          Background="Transparent"
@@ -431,8 +431,10 @@
                 </Border>
             </Grid>
 
+            </DockPanel>
+
             <!-- Composer -->
-            <Border Grid.Row="5" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16">
+            <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,16,16">
                 <Grid Margin="12,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -522,7 +524,7 @@
             </Border>
 
             <Border x:Name="DockResizeHandle"
-                    Grid.RowSpan="6"
+                    Grid.RowSpan="5"
                     Width="8"
                     HorizontalAlignment="Left"
                     Background="Transparent"

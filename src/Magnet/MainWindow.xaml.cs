@@ -127,6 +127,11 @@ public partial class MainWindow : Window
     private void FitWindowToWorkArea()
     {
         var workArea = SystemParameters.WorkArea;
+        if (workArea.Height < MinHeight)
+        {
+            MinHeight = Math.Max(1, workArea.Height);
+        }
+
         if (Width > workArea.Width)
         {
             Width = Math.Max(MinWidth, workArea.Width);
