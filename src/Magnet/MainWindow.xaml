@@ -203,53 +203,58 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding ScanStatuses}" Margin="0,2,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Margin="3,5"
-                                        Padding="12,10"
-                                        CornerRadius="12"
-                                        Background="{DynamicResource SurfaceBrush}"
-                                        BorderBrush="{DynamicResource AccentSoftBorderBrush}"
-                                        BorderThickness="1">
-                                    <Grid>
-                                        <Border Width="4"
-                                                HorizontalAlignment="Left"
-                                                CornerRadius="2"
-                                                Background="{DynamicResource AccentBrush}"/>
-                                        <StackPanel Margin="10,0,0,0">
-                                            <TextBlock Text="{Binding SenderName}"
-                                                       FontSize="12.5"
-                                                       FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="REMAINING SCAN TIME"
-                                                       Margin="0,4,0,0"
-                                                       FontSize="9.5"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource AccentTextBrush}"/>
-                                            <TextBlock Text="{Binding CountdownText}"
-                                                       Margin="0,1,0,0"
-                                                       FontSize="27"
-                                                       FontWeight="Bold"
-                                                       Foreground="{DynamicResource AccentTextBrush}"/>
-                                            <TextBlock Text="{Binding DeliveryStatus}"
-                                                       Margin="0,3,0,0"
-                                                       FontSize="9.5"
-                                                       Foreground="{DynamicResource TimestampBrush}"
-                                                       TextWrapping="Wrap"
-                                                       Visibility="{Binding DeliveryStatus, Converter={StaticResource StringToVisibility}}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <ScrollViewer MaxHeight="112"
+                                  Margin="0,2,0,0"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding ScanStatuses}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="3,5"
+                                            Padding="12,10"
+                                            CornerRadius="12"
+                                            Background="{DynamicResource SurfaceBrush}"
+                                            BorderBrush="{DynamicResource AccentSoftBorderBrush}"
+                                            BorderThickness="1">
+                                        <Grid>
+                                            <Border Width="4"
+                                                    HorizontalAlignment="Left"
+                                                    CornerRadius="2"
+                                                    Background="{DynamicResource AccentBrush}"/>
+                                            <StackPanel Margin="10,0,0,0">
+                                                <TextBlock Text="{Binding SenderName}"
+                                                           FontSize="12.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="REMAINING SCAN TIME"
+                                                           Margin="0,4,0,0"
+                                                           FontSize="9.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                                <TextBlock Text="{Binding CountdownText}"
+                                                           Margin="0,1,0,0"
+                                                           FontSize="27"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource AccentTextBrush}"/>
+                                                <TextBlock Text="{Binding DeliveryStatus}"
+                                                           Margin="0,3,0,0"
+                                                           FontSize="9.5"
+                                                           Foreground="{DynamicResource TimestampBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Visibility="{Binding DeliveryStatus, Converter={StaticResource StringToVisibility}}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 
