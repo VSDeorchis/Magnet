@@ -7,7 +7,7 @@
         Width="400"
         Height="620"
         MinWidth="320"
-        MinHeight="420"
+        MinHeight="500"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="True"
